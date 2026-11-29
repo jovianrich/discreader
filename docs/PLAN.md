@@ -1,6 +1,6 @@
 # Plan: VCD disc reader for Mac
 
-Status: DRAFT, waiting for approval.
+Status: Approved by the owner on 2026-11-29.
 
 ## What this is
 
