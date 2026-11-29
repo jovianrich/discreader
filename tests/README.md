@@ -11,4 +11,8 @@ real drive correctly. Only the owner's checkpoint test can show that.
 replay those samples, so `Check Disc.command` can be run start to finish on a
 computer with no drive.
 
+The two `real-vcd` files are the exception: they are the actual readings from
+the owner's Mac (Apple SuperDrive, macOS 27.2, a home-burned VCD), taken from
+the first check report on 2026-11-29.
+
 Run from the project folder: `bash tests/run-tests.sh`

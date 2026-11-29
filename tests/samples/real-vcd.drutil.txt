@@ -1,0 +1,10 @@
+ Vendor   Product           Rev 
+ Apple    SuperDrive        2.03
+
+           Type: CD-R                 Name: /dev/disk4
+       Sessions: 1                  Tracks: 2 
+   Write Speeds: 10x, 16x, 24x
+   Overwritable:   00:00:00         blocks:        0 /   0.00MB /   0.00MiB
+     Space Free:   56:19:01         blocks:   253426 / 519.02MB / 494.97MiB
+     Space Used:   21:04:64         blocks:    94864 / 194.28MB / 185.28MiB
+    Writability: appendable

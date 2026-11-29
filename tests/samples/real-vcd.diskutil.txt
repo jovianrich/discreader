@@ -1,0 +1,5 @@
+/dev/disk4 (external, physical):
+   #:                       TYPE NAME                    SIZE       IDENTIFIER
+   0:        CD_partition_scheme                        *846.4 MB   disk4
+   1:       CD_ROM_Mode_2_Form_1 PHOTODEX_VCD            194.6 MB   disk4s0
+                    (free space)                         651.8 MB   -

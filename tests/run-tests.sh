@@ -23,6 +23,7 @@ done <<'CASES'
 no-drive NO_DRIVE
 no-disc NO_DISC
 vcd VCD
+real-vcd VCD
 audio AUDIO_CD
 data DATA_CD
 dvd NOT_A_CD
@@ -66,6 +67,7 @@ done <<'CASES'
 no-drive|cannot find a disc drive
 no-disc|does not see a disc
 vcd|ready to copy
+real-vcd|ready to copy
 audio|music CD
 data|ordinary data CD
 dvd|not a VCD
