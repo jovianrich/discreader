@@ -1,0 +1,2 @@
+#!/bin/bash
+cat "$VCD_SAMPLE_DIR/$VCD_SAMPLE.drutil.txt"

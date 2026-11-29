@@ -1,0 +1,14 @@
+# Tests
+
+`run-tests.sh` checks the parts of the tools that do not need a disc drive.
+
+The files in `samples/` are made-up examples of what a Mac reports for
+different discs. They were written from memory of the format, not captured
+from the owner's Mac, so passing these tests does not prove the tools read a
+real drive correctly. Only the owner's checkpoint test can show that.
+
+`fakebin/` holds stand-ins for the Mac's `drutil` and `diskutil` commands that
+replay those samples, so `Check Disc.command` can be run start to finish on a
+computer with no drive.
+
+Run from the project folder: `bash tests/run-tests.sh`

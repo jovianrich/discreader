@@ -1,0 +1,9 @@
+ Vendor   Product           Rev 
+ HL-DT-ST DVDRW  GX50N      RP09
+
+           Type: CD-ROM               Name: /dev/disk4
+       Sessions: 1                  Tracks: 3 
+   Overwritable:   00:00:00         blocks:        0 /   0.00MB /   0.00MiB
+     Space Free:   00:00:00         blocks:        0 /   0.00MB /   0.00MiB
+     Space Used:   60:34:20         blocks:   272570 / 638.84MB / 609.26MiB
+    Writability: 

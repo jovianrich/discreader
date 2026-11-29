@@ -1,0 +1,6 @@
+/dev/disk4 (external, physical):
+   #:                       TYPE NAME                    SIZE       IDENTIFIER
+   0:        CD_partition_scheme                        *638.8 MB   disk4
+   1:     CD_ROM_Mode_2_Form_1                           1.4 MB     disk4s1
+   2:     CD_ROM_Mode_2_Form_2                           310.2 MB   disk4s2
+   3:     CD_ROM_Mode_2_Form_2                           327.2 MB   disk4s3

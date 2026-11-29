@@ -1,0 +1,4 @@
+#!/bin/bash
+f="$VCD_SAMPLE_DIR/$VCD_SAMPLE.diskutil.txt"
+[ -f "$f" ] && cat "$f"
+exit 0

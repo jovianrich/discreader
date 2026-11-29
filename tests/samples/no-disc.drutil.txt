@@ -1,0 +1,4 @@
+ Vendor   Product           Rev 
+ HL-DT-ST DVDRW  GX50N      RP09
+
+           Type: No Media Inserted

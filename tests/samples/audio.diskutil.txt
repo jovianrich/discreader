@@ -1,0 +1,5 @@
+/dev/disk4 (external, physical):
+   #:                       TYPE NAME                    SIZE       IDENTIFIER
+   0:        CD_partition_scheme Audio CD               *638.8 MB   disk4
+   1:                      CD_DA                         40.1 MB    disk4s1
+   2:                      CD_DA                         38.0 MB    disk4s2
