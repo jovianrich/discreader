@@ -160,17 +160,27 @@ log_file="$disc_dir/Copy report.txt"
 } >"$log_file" 2>&1
 
 # ---- Step 4: ask the Mac to let go of the disc ------------------------
+# The Mac grabs the disc again by itself whenever the copying tool stops,
+# so this is done before every copy attempt, not just once.
+release_disc() {
+  {
+    gap
+    say "===== diskutil unmountDisk $DISC_DEVICE ====="
+  } >>"$log_file"
+  if diskutil unmountDisk "$DISC_DEVICE" >>"$log_file" 2>&1; then
+    disc_released="yes"
+    # Give the drive a moment to settle after being released.
+    [ -z "${VCD_TEST_MODE:-}" ] && sleep 3
+    return 0
+  fi
+  return 1
+}
+
 gap
 say "Step 3 of 4: asking the Mac to let go of the disc..."
 say "  The disc icon will disappear from Finder. The disc stays in the"
 say "  drive. This is expected, and the icon comes back at the end."
-{
-  gap
-  say "===== diskutil unmountDisk $DISC_DEVICE ====="
-} >>"$log_file"
-if diskutil unmountDisk "$DISC_DEVICE" >>"$log_file" 2>&1; then
-  disc_released="yes"
-else
+if ! release_disc; then
   say "INCOMPLETE: the disc was never released, so nothing was copied." \
     >"$disc_dir/COPY FAILED - read me.txt"
   stop_with "The Mac would not let go of the disc, so it cannot be copied yet." \
@@ -183,8 +193,6 @@ else
             "  3. If it fails again, send Claude the file \"Copy report.txt\"" \
             "     from Movies > VCD Rips > $disc_name."
 fi
-# Give the drive a moment to settle after being released.
-[ -z "${VCD_TEST_MODE:-}" ] && sleep 3
 {
   gap
   say "===== cdrdao scanbus (after the disc was released) ====="
@@ -193,11 +201,12 @@ fi
 } >>"$log_file" 2>&1
 
 # ---- Step 5: copy ------------------------------------------------------
-# attempt_copy LABEL BYTES_PER_BLOCK extra cdrdao options...
+# attempt_copy LABEL extra cdrdao options...
 # Runs the copy inside the image folder. Leaves disc.bin and disc.toc.
 attempt_copy() {
-  local label="$1" block_bytes="$2" status
-  shift 2
+  local label="$1" status
+  shift
+  COPY_OPTIONS="$*"
   {
     gap
     say "===== Copy attempt: $label ====="
@@ -206,11 +215,17 @@ attempt_copy() {
   (
     cd "$image_dir" || exit 1
     cdrdao read-cd "$@" --datafile disc.bin -v 2 disc.toc 2>&1
-  ) | tee "$work_dir/attempt.txt"
+  ) | tee "$work_dir/attempt-raw.txt"
   status="${PIPESTATUS[0]}"
-  cat "$work_dir/attempt.txt" >>"$log_file"
-  say "Finished with code: $status" >>"$log_file"
-  COPY_BLOCK_BYTES="$block_bytes"
+  # Keep the report short: drop the hundreds of progress-counter lines,
+  # but note the last position reached.
+  tr '\r' '\n' <"$work_dir/attempt-raw.txt" >"$work_dir/attempt-lines.txt"
+  grep -v -E '^[0-9]+:[0-9][0-9]:00$' "$work_dir/attempt-lines.txt" >"$work_dir/attempt.txt"
+  {
+    cat "$work_dir/attempt.txt"
+    say "Last progress counter shown: $(grep -E '^[0-9]+:[0-9][0-9]:00$' "$work_dir/attempt-lines.txt" | tail -1)"
+    say "Finished with code: $status"
+  } >>"$log_file"
   if [ "$status" -eq 0 ] && [ -s "$image_dir/disc.bin" ] && [ -s "$image_dir/disc.toc" ]; then
     return 0
   fi
@@ -234,20 +249,48 @@ fi
 say "  The lines below come from the copying tool itself."
 gap
 
+# Which settings to try depends on the kind of disc.
+#
+# A home-burned disc (CD-R or CD-RW) has a few unreadable "link" blocks
+# where the burner stopped and restarted between tracks. They hold no
+# video. The option --tao-source tells the copying tool to step over
+# them (2 blocks by default). The wider setting steps over 45 blocks at
+# the end of each track, which is still inside the empty margin that
+# every VCD track ends with.
+#
+# A factory-pressed disc (CD-ROM) has no such blocks, so it is first
+# copied straight through.
+case "$DISC_TYPE" in
+  CD-R|CD-RW)
+    first_label="for a home-burned disc"
+    first_options="--read-raw --tao-source"
+    second_label="for a home-burned disc, stepping over a wider gap"
+    second_options="--read-raw --tao-source --tao-source-adjust 45"
+    ;;
+  *)
+    first_label="for a factory-made disc"
+    first_options="--read-raw"
+    second_label="for a home-burned disc"
+    second_options="--read-raw --tao-source"
+    ;;
+esac
+
 copy_ok="no"
-copy_kind=""
-if attempt_copy "raw (every byte, including error-checking data)" 2352 --read-raw; then
+copy_attempt=""
+# The options are deliberately split into separate words here.
+# shellcheck disable=SC2086
+if attempt_copy "$first_label" $first_options; then
   copy_ok="yes"
-  copy_kind="raw"
+  copy_attempt="first"
 else
   label_incomplete 1
   gap
   say "  The first way of copying did not work. Trying a second way..."
   gap
-  [ -z "${VCD_TEST_MODE:-}" ] && sleep 3
-  if attempt_copy "standard (without the error-checking data)" 2336; then
+  # shellcheck disable=SC2086
+  if release_disc && attempt_copy "$second_label" $second_options; then
     copy_ok="yes"
-    copy_kind="standard"
+    copy_attempt="second"
   else
     label_incomplete 2
   fi
@@ -277,7 +320,7 @@ fi
 bin_file="$image_dir/disc.bin"
 bin_bytes="$(wc -c <"$bin_file" | tr -d ' ')"
 bin_mb=$((bin_bytes / 1000000))
-copied_blocks=$((bin_bytes / COPY_BLOCK_BYTES))
+copied_blocks=$((bin_bytes / 2352))
 # Count trouble only in the attempt that worked, not in an earlier
 # attempt that was abandoned.
 bad_spots="$(grep -c 'L-EC error' "$work_dir/attempt.txt")"
@@ -285,8 +328,9 @@ read_errors="$(grep -ci 'read error' "$work_dir/attempt.txt")"
 
 # Record how the image was made. Later steps need to know this.
 {
-  say "kind=$copy_kind"
-  say "bytes_per_block=$COPY_BLOCK_BYTES"
+  say "kind=raw"
+  say "bytes_per_block=2352"
+  say "cdrdao_options=$COPY_OPTIONS"
   say "blocks_copied=$copied_blocks"
   say "blocks_expected=${USED_BLOCKS:-unknown}"
 } >"$image_dir/image-info.txt"
@@ -309,7 +353,7 @@ fi
 {
   gap
   say "===== Result ====="
-  say "Kind of copy: $copy_kind"
+  say "Copy settings: $COPY_OPTIONS ($copy_attempt attempt)"
   say "File size: $bin_bytes bytes ($copied_blocks blocks)"
   say "Expected blocks: ${USED_BLOCKS:-unknown}"
   say "Size check: $size_note"
@@ -337,7 +381,7 @@ fi
 gap
 say "  Disc image: about $bin_mb MB"
 say "  Size check: $size_note"
-if [ "$copy_kind" = "standard" ]; then
+if [ "$copy_attempt" = "second" ]; then
   say "  Note: the second way of copying was used."
 fi
 gap

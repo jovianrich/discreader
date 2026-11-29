@@ -1,13 +1,16 @@
 #!/bin/bash
-# Stand-in for the Mac's diskutil command.
+# Stand-in for the Mac's diskutil command. Like a real Mac, it remembers
+# whether the disc is currently released (a marker file in the home folder).
 case "$1" in
   unmountDisk)
     if [ "$VCD_FAKE_UNMOUNT" = "fail" ]; then
       echo "Unmount of disk4 failed: at least one volume could not be unmounted"
       exit 1
     fi
+    : >"$HOME/.fake-disc-released"
     echo "Unmount of all volumes on disk4 was successful"; exit 0 ;;
-  mountDisk) echo "Volume(s) mounted successfully"; exit 0 ;;
+  mountDisk) rm -f "$HOME/.fake-disc-released"
+    echo "Volume(s) mounted successfully"; exit 0 ;;
 esac
 f="$VCD_SAMPLE_DIR/$VCD_SAMPLE.diskutil.txt"
 [ -f "$f" ] && cat "$f"

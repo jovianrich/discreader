@@ -97,7 +97,8 @@ check "copy: good copy reports no errors" "yes" "$(has "$out" "Copy finished wit
 check "copy: disc image is saved" "yes" "$(exists "$rips/Family 2006/Disc image/disc.bin")"
 check "copy: disc map is saved" "yes" "$(exists "$rips/Family 2006/Disc image/disc.toc")"
 check "copy: report is saved" "yes" "$(exists "$rips/Family 2006/Copy report.txt")"
-check "copy: records it was a raw copy" "kind=raw" "$(head -1 "$rips/Family 2006/Disc image/image-info.txt")"
+check "copy: home-burned disc uses the home-burned setting" "cdrdao_options=--read-raw --tao-source" "$(sed -n 3p "$rips/Family 2006/Disc image/image-info.txt")"
+check "copy: progress counters kept out of the report" "0" "$(grep -c '^00:01:00' "$rips/Family 2006/Copy report.txt")"
 check "copy: says disc can be ejected" "yes" "$(has "$out" "You can eject the disc now")"
 
 before="$(wc -c <"$rips/Family 2006/Disc image/disc.bin")"
@@ -114,11 +115,18 @@ check "copy: refuses a name with a slash" "yes" "$(has "$out" "cannot contain / 
 check "copy: refuses an empty name" "yes" "$(has "$out" "cannot be empty")"
 check "copy: trims spaces around the name" "yes" "$(exists "$rips/Trimmed name/Disc image/disc.bin")"
 
-out="$(run_copy real-vcd raw-fails "Second way")"
+out="$(run_copy real-vcd needs-wide "Second way")"
 check "copy: falls back to the second way" "yes" "$(has "$out" "Trying a second way")"
 check "copy: second way succeeds" "yes" "$(has "$out" "Copy finished without errors")"
+check "copy: disc is released again before the second way" "2" "$(grep -c 'diskutil unmountDisk' "$rips/Second way/Copy report.txt")"
 check "copy: failed attempt is kept and labelled" "yes" "$(exists "$rips/Second way/Disc image/INCOMPLETE attempt 1 - disc.bin")"
-check "copy: records it was a standard copy" "kind=standard" "$(head -1 "$rips/Second way/Disc image/image-info.txt")"
+check "copy: records the wider setting" "cdrdao_options=--read-raw --tao-source --tao-source-adjust 45" "$(sed -n 3p "$rips/Second way/Disc image/image-info.txt")"
+
+out="$(run_copy vcd ok "Factory disc")"
+check "copy: factory-made disc is copied straight through" "cdrdao_options=--read-raw" "$(sed -n 3p "$rips/Factory disc/Disc image/image-info.txt")"
+
+out="$(run_copy vcd needs-tao "Factory fallback")"
+check "copy: factory-made disc falls back to the home-burned setting" "cdrdao_options=--read-raw --tao-source" "$(sed -n 3p "$rips/Factory fallback/Disc image/image-info.txt")"
 
 out="$(run_copy real-vcd fail "Total failure")"
 check "copy: total failure is reported" "yes" "$(has "$out" "The copy did NOT work")"

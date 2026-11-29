@@ -51,6 +51,12 @@ run_limited() {
   shift 2
   "$@" >"$out" 2>&1 &
   pid=$!
+  # Most commands answer almost at once, so look quickly a few times
+  # before settling into checking once a second.
+  for _ in 1 2 3 4 5; do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+  done
   while kill -0 "$pid" 2>/dev/null; do
     if [ "$waited" -ge "$limit" ]; then
       kill "$pid" 2>/dev/null

@@ -19,6 +19,10 @@ The new tool is not in the folder you downloaded before, so download again.
 
 ## Part B: run Copy Disc
 
+If an earlier attempt failed, its folder is still in **Movies > VCD Rips**.
+Either type a different name this time, or drag that old folder to the Trash
+yourself first so you can use the same name again.
+
 1. Put the same VCD in the drive and wait about 20 seconds.
 2. Close any Finder window that is showing the disc, and quit VLC if it is
    open.

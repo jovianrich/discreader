@@ -5,7 +5,7 @@ Last updated: 2026-11-29
 | Phase | What it is | Status |
 |-------|------------|--------|
 | 1 | Set up and check the disc | Passed (owner confirmed 2026-11-29) |
-| 2 | Copy the disc to the Mac | Built, waiting for the owner's test |
+| 2 | Copy the disc to the Mac | First test failed, fixed, waiting for the owner's second test |
 | 3 | Pull the video out of the copy | Not started |
 | 4 | Convert to MP4 | Not started |
 | 5 | One step, many discs, damaged discs | Not started |
@@ -97,3 +97,49 @@ progress looks on screen, and whether the size check tolerance is right.
 
 Next: the owner runs the Phase 2 checkpoint. Do not start Phase 3 until
 they say it passed.
+
+## Phase 2, first test on the owner's Mac (2026-11-29): failed, then fixed
+
+Good news from the report: `cdrdao` can take hold of the SuperDrive once the
+disc is unmounted, picks the drive by itself, and read 5 minutes 28 seconds
+of track 1 without trouble. The disc layout is: track 1 blocks 0 to 24871,
+track 2 blocks 24872 to 95017.
+
+Why it failed:
+
+1. Just before the end of track 1 the drive answered "ILLEGAL REQUEST,
+   code 0x26". Working back from cdrdao's progress counter and its
+   26-block read size, the failing read was somewhere in blocks 24674 to
+   24725. That is the join between the two tracks. A home-burned disc has
+   a few unreadable "link" blocks there, with no video in them. cdrdao
+   treats code 0x26 as fatal instead of skipping the block.
+2. The second attempt never ran: "Device already in use". The Mac had
+   grabbed the disc again as soon as the first attempt stopped.
+
+What was changed in `Copy Disc.command`:
+
+- Home-burned discs (CD-R, CD-RW) are now copied with `--read-raw
+  --tao-source`, which makes cdrdao stop 2 blocks before the end of each
+  track and so step over the link blocks. Second attempt adds
+  `--tao-source-adjust 45` for a wider gap.
+- Factory-pressed discs (CD-ROM) are copied with plain `--read-raw`
+  first, then `--tao-source` as the second attempt.
+- The non-raw second attempt was removed. It was not useful.
+- The disc is unmounted again before every attempt.
+- The report no longer lists hundreds of progress-counter lines.
+
+Still a prediction, not proven: that `--tao-source` gets past the join, and
+that the end of track 2 reads cleanly. Only the owner's Mac can show it.
+
+Note for Phase 3: with `--tao-source` the gap before track 2 (152 blocks)
+is described in `disc.toc` but is not stored in `disc.bin`. So positions in
+`disc.bin` after track 1 are 152 blocks earlier than on the disc. Read the
+layout from `disc.toc`; do not assume the file is one unbroken run.
+
+Tested here: shellcheck and `tests/run-tests.sh` (65 checks pass). The
+stand-in cdrdao now copies the real behaviour seen in the report: it
+refuses unless the disc is released, and fails at the track join unless
+`--tao-source` is given.
+
+The owner's failed attempt is in `Movies/VCD Rips/Peppermint Creek`. The
+tool will not reuse that name while the folder exists.
