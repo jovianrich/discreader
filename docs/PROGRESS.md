@@ -4,7 +4,7 @@ Last updated: 2026-11-29
 
 | Phase | What it is | Status |
 |-------|------------|--------|
-| 1 | Set up and check the disc | Tested on the owner's Mac. Waiting for the owner to confirm it passed |
+| 1 | Set up and check the disc | Passed (owner confirmed 2026-11-29) |
 | 2 | Copy the disc to the Mac | Not started |
 | 3 | Pull the video out of the copy | Not started |
 | 4 | Convert to MP4 | Not started |
@@ -59,3 +59,12 @@ What this means for Phase 2:
   disc is unmounted. That is the first thing Phase 2 has to find out.
 - `diskutil` lists only one track although the disc has two. Count tracks
   from `drutil`, not `diskutil`.
+
+After the checkpoint the owner confirmed Phase 1 passed and sent a Finder
+screenshot. The disc does appear in Finder as PHOTODEX_VCD, with folders
+CDI, EXT, MPEGAV, SEGMENT, SHOW_1 and VCD (dated Aug 19, 2006). So the Mac
+can list the disc; the open question is whether the video file inside
+MPEGAV can be opened or copied. SHOW_1 is not a standard VCD folder and may
+hold extra files from the Photodex software.
+
+Next: the owner approves the Phase 2 plan. Phase 2 is not started.
