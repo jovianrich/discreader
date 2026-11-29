@@ -5,7 +5,7 @@ Last updated: 2026-11-29
 | Phase | What it is | Status |
 |-------|------------|--------|
 | 1 | Set up and check the disc | Passed (owner confirmed 2026-11-29) |
-| 2 | Copy the disc to the Mac | Not started |
+| 2 | Copy the disc to the Mac | Built, waiting for the owner's test |
 | 3 | Pull the video out of the copy | Not started |
 | 4 | Convert to MP4 | Not started |
 | 5 | One step, many discs, damaged discs | Not started |
@@ -67,4 +67,33 @@ can list the disc; the open question is whether the video file inside
 MPEGAV can be opened or copied. SHOW_1 is not a standard VCD folder and may
 hold extra files from the Photodex software.
 
-Next: the owner approves the Phase 2 plan. Phase 2 is not started.
+The owner then tried dragging `MPEGAV/AVSEQ01.DAT` to the Desktop. Finder
+failed with error code -36 ("some data can't be read or written"). So there
+is no shortcut through Finder and decision 3 (raw disc copy) stands.
+SHOW_1 holds JPEG photos, which the owner can drag off the disc directly.
+
+## Phase 2 (built 2026-11-29, waiting for the owner's test)
+
+Plan approved by the owner, then built:
+
+- `Copy Disc.command`: checks the disc, asks for a name, asks the Mac to
+  let go of the disc (`diskutil unmountDisk`), copies it with
+  `cdrdao read-cd --read-raw`, checks the size, and hands the disc back.
+- If the raw copy fails it tries once more without `--read-raw`. A failed
+  attempt's files are renamed "INCOMPLETE attempt N - ...", never deleted.
+- Output: `Movies/VCD Rips/<name>/Disc image/disc.bin` and `disc.toc`,
+  plus `image-info.txt` (raw or standard copy, block size) and
+  `Copy report.txt`. Phase 3 should read `image-info.txt`.
+- No drive is named on the cdrdao command line. Reading cdrdao's source
+  showed it picks the first disc drive itself on a Mac.
+- `docs/HOW-TO-TEST-PHASE-2.md` has the owner's test steps.
+
+Tested here (no disc drive): shellcheck, and `tests/run-tests.sh` (61 checks
+pass) using a stand-in for cdrdao.
+
+Not tested, only possible on the owner's Mac: whether cdrdao can get hold
+of the SuperDrive after the unmount, whether it can read this disc, how its
+progress looks on screen, and whether the size check tolerance is right.
+
+Next: the owner runs the Phase 2 checkpoint. Do not start Phase 3 until
+they say it passed.

@@ -1,0 +1,32 @@
+#!/bin/bash
+# Stand-in for the cdrdao copying tool. VCD_FAKE_CDRDAO chooses how it
+# behaves: ok, fail, raw-fails, short, or damaged.
+echo "Cdrdao version 1.2.5 (pretend)"
+[ "$1" = "scanbus" ] && { echo "IOService:/pretend/path : Apple, SuperDrive, 2.03"; exit 0; }
+[ "$1" = "read-cd" ] || exit 1
+shift
+raw=no; datafile=""; toc=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --read-raw) raw=yes ;;
+    --datafile) datafile="$2"; shift ;;
+    -v) shift ;;
+    *) toc="$1" ;;
+  esac
+  shift
+done
+blocks=94714; size=2336; [ "$raw" = yes ] && size=2352
+case "$VCD_FAKE_CDRDAO" in
+  fail) echo "ERROR: init: ObtainExclusiveAccess failed"; exit 1 ;;
+  raw-fails)
+    if [ "$raw" = yes ]; then
+      truncate -s 100000 "$datafile"
+      echo "ERROR: Read error while copying data from track."; exit 1
+    fi ;;
+  short) blocks=40000 ;;
+  damaged) echo "Found L-EC error at sector 1234 - ignored." ;;
+esac
+truncate -s $((blocks * size)) "$datafile"
+echo "CD_ROM_XA" > "$toc"
+echo "Reading of toc and track data finished successfully."
+exit 0

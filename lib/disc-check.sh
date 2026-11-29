@@ -20,12 +20,14 @@
 #   DISC_DEVICE   the Mac's internal name for the disc, e.g. /dev/disk4
 #   TRACK_COUNT   number of tracks on the disc
 #   VIDEO_TRACKS  number of video tracks (tracks minus the index track)
+#   USED_BLOCKS   how much is on the disc, counted in "blocks" (a block
+#                 is the small unit a CD is divided into, 75 per second)
 interpret_disc() {
   local drutil_text="$1" diskutil_text="$2" vcdinfo_text="$3"
   local mode2 mode1 audio
 
   VERDICT="" VCD_CONFIRMED="no" VCD_FORMAT="" DRIVE_NAME="" DISC_TYPE=""
-  DISC_DEVICE="" TRACK_COUNT="" VIDEO_TRACKS=""
+  DISC_DEVICE="" TRACK_COUNT="" VIDEO_TRACKS="" USED_BLOCKS=""
 
   # The drive's name is on the line after the "Vendor Product Rev" heading.
   DRIVE_NAME="$(printf '%s\n' "$drutil_text" | awk '
@@ -44,6 +46,9 @@ interpret_disc() {
     /Name:/ { sub(/.*Name:[ \t]*/, ""); gsub(/[ \t].*$/, ""); print; exit }')"
   TRACK_COUNT="$(printf '%s\n' "$drutil_text" | awk '
     /Tracks:/ { sub(/.*Tracks:[ \t]*/, ""); gsub(/[^0-9].*$/, ""); print; exit }')"
+
+  USED_BLOCKS="$(printf '%s\n' "$drutil_text" | awk '
+    /Space Used:/ { sub(/.*blocks:[ \t]*/, ""); gsub(/[^0-9].*$/, ""); print; exit }')"
 
   case "$DISC_TYPE" in
     ""|*"No Media"*) VERDICT="NO_DISC"; return 0 ;;
@@ -156,7 +161,7 @@ explain_verdict() {
       fi
       gap
       say "RESULT: Good news. The Mac can see this disc and it looks"
-      say "like a VCD. It is ready to copy once the copying tool is built."
+      say "like a VCD. It is ready to copy with the \"Copy Disc\" tool."
       ;;
     *)
       say "Drive found: $DRIVE_NAME"

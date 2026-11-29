@@ -79,6 +79,70 @@ out="$(VCD_TEST_MODE=1 TERM=dumb PATH="/usr/bin:/bin" bash ./Setup.command 2>&1)
 case "$out" in *"Homebrew is not on this Mac yet"*) found=yes ;; *) found=no ;; esac
 check "Setup explains missing Homebrew" "yes" "$found"
 
+# Part 4: Copy Disc, start to finish, with stand-ins for the drive and
+# for the copying tool.
+run_copy() { # sample, how the pretend copying tool behaves, typed answers
+  HOME="$fake_home" VCD_TEST_MODE=1 VCD_SAMPLE="$1" VCD_FAKE_CDRDAO="$2" \
+    VCD_SAMPLE_DIR="$PWD/tests/samples" TERM=dumb \
+    PATH="$PWD/tests/fakebin:$PATH" bash "./Copy Disc.command" 2>&1 <<<"$3"
+}
+has() { case "$1" in *"$2"*) echo yes ;; *) echo no ;; esac; }
+exists() { [ -e "$1" ] && echo yes || echo no; }
+
+fake_home="$(mktemp -d)"
+rips="$fake_home/Movies/VCD Rips"
+
+out="$(run_copy real-vcd ok "Family 2006")"
+check "copy: good copy reports no errors" "yes" "$(has "$out" "Copy finished without errors")"
+check "copy: disc image is saved" "yes" "$(exists "$rips/Family 2006/Disc image/disc.bin")"
+check "copy: disc map is saved" "yes" "$(exists "$rips/Family 2006/Disc image/disc.toc")"
+check "copy: report is saved" "yes" "$(exists "$rips/Family 2006/Copy report.txt")"
+check "copy: records it was a raw copy" "kind=raw" "$(head -1 "$rips/Family 2006/Disc image/image-info.txt")"
+check "copy: says disc can be ejected" "yes" "$(has "$out" "You can eject the disc now")"
+
+before="$(wc -c <"$rips/Family 2006/Disc image/disc.bin")"
+out="$(run_copy real-vcd ok "Family 2006
+Family 2006 second")"
+check "copy: refuses a name already used" "yes" "$(has "$out" "already a folder called")"
+check "copy: first copy left untouched" "$before" "$(wc -c <"$rips/Family 2006/Disc image/disc.bin")"
+check "copy: carries on with the new name" "yes" "$(exists "$rips/Family 2006 second/Disc image/disc.bin")"
+
+out="$(run_copy real-vcd ok "bad/name
+
+  Trimmed name  ")"
+check "copy: refuses a name with a slash" "yes" "$(has "$out" "cannot contain / or :")"
+check "copy: refuses an empty name" "yes" "$(has "$out" "cannot be empty")"
+check "copy: trims spaces around the name" "yes" "$(exists "$rips/Trimmed name/Disc image/disc.bin")"
+
+out="$(run_copy real-vcd raw-fails "Second way")"
+check "copy: falls back to the second way" "yes" "$(has "$out" "Trying a second way")"
+check "copy: second way succeeds" "yes" "$(has "$out" "Copy finished without errors")"
+check "copy: failed attempt is kept and labelled" "yes" "$(exists "$rips/Second way/Disc image/INCOMPLETE attempt 1 - disc.bin")"
+check "copy: records it was a standard copy" "kind=standard" "$(head -1 "$rips/Second way/Disc image/image-info.txt")"
+
+out="$(run_copy real-vcd fail "Total failure")"
+check "copy: total failure is reported" "yes" "$(has "$out" "The copy did NOT work")"
+check "copy: failure note is left in the folder" "yes" "$(exists "$rips/Total failure/COPY FAILED - read me.txt")"
+check "copy: no disc image claimed after failure" "no" "$(exists "$rips/Total failure/Disc image/disc.bin")"
+
+out="$(run_copy real-vcd short "Short copy")"
+check "copy: a too-small copy is flagged" "yes" "$(has "$out" "smaller than it should be")"
+
+out="$(run_copy real-vcd damaged "Scratched")"
+check "copy: damaged spots are reported" "yes" "$(has "$out" "drive struggled")"
+
+out="$(run_copy audio ok "Music")"
+check "copy: refuses a music CD" "yes" "$(has "$out" "Nothing was copied")"
+check "copy: no folder made for a refused disc" "no" "$(exists "$rips/Music")"
+
+out="$(run_copy no-disc ok "Nothing")"
+check "copy: refuses when there is no disc" "yes" "$(has "$out" "does not see a disc")"
+
+out="$(VCD_FAKE_UNMOUNT=fail run_copy real-vcd ok "Busy disc")"
+check "copy: explains when the Mac will not release the disc" "yes" "$(has "$out" "would not let go of the disc")"
+check "copy: no disc image when the disc was not released" "no" "$(exists "$rips/Busy disc/Disc image/disc.bin")"
+rm -rf "$fake_home"
+
 echo
 if [ "$failures" -eq 0 ]; then
   echo "All tests passed."
