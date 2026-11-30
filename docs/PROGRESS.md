@@ -7,7 +7,7 @@ Last updated: 2026-11-29
 | 1 | Set up and check the disc | Passed (owner confirmed 2026-11-29) |
 | 2 | Copy the disc to the Mac | Passed (owner confirmed 2026-11-30) |
 | 3 | Pull the video out of the copy | Passed (owner approved moving on, 2026-11-30) |
-| 4 | Convert to MP4 | Built, waiting for the owner's test |
+| 4 | Convert to MP4 | Test worked. Waiting for the owner to watch the MP4 and confirm |
 | 5 | One step, many discs, damaged discs | Not started |
 
 ## Session notes
@@ -307,3 +307,12 @@ Homebrew build of ffmpeg, and how the MP4 looks and sounds in QuickTime.
 
 Next: the owner runs the Phase 4 checkpoint. Do not start Phase 5 until
 they say it passed.
+
+## Phase 4, test on the owner's Mac: worked first time
+
+The owner reported "RESULT: Converted to MP4 without errors" and
+"Video 1.mp4: 15 min 30 s, same as the original, 84 MB", saved in
+`Movies/VCD Rips/peppermintcreek/MP4`.
+
+Not yet known: how the MP4 looks and sounds in QuickTime. The owner was
+asked, and was shown the Phase 5 plan. Phase 5 is not started.
