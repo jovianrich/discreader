@@ -5,7 +5,7 @@ Last updated: 2026-11-29
 | Phase | What it is | Status |
 |-------|------------|--------|
 | 1 | Set up and check the disc | Passed (owner confirmed 2026-11-29) |
-| 2 | Copy the disc to the Mac | First test failed, fixed, waiting for the owner's second test |
+| 2 | Copy the disc to the Mac | Second test worked. Waiting for the owner to confirm it passed |
 | 3 | Pull the video out of the copy | Not started |
 | 4 | Convert to MP4 | Not started |
 | 5 | One step, many discs, damaged discs | Not started |
@@ -143,3 +143,13 @@ refuses unless the disc is released, and fails at the track join unless
 
 The owner's failed attempt is in `Movies/VCD Rips/Peppermint Creek`. The
 tool will not reuse that name while the folder exists.
+
+## Phase 2, second test on the owner's Mac: worked
+
+The owner reported "RESULT: Copy finished without errors", a disc image of
+about 223 MB, and "Size check: matches what the drive reported". The copy is
+in `Movies/VCD Rips/peppermintcreek`. So `--read-raw --tao-source` on the
+first attempt gets past the track join on this disc and drive.
+
+Next: the owner confirms Phase 2 passed and approves the Phase 3 plan.
+Phase 3 is not started.
