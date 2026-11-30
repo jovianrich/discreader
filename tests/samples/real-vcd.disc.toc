@@ -1,0 +1,15 @@
+CD_ROM_XA
+
+
+// Track 1
+TRACK MODE2_RAW
+NO COPY
+DATAFILE "disc.bin" 05:29:45 // length in bytes: 58141440
+
+
+// Track 2
+TRACK MODE2_RAW
+NO COPY
+ZERO MODE2_RAW 00:02:02
+DATAFILE "disc.bin" #58141440 15:35:19 // length in bytes: 164978688
+START 00:02:02

@@ -153,3 +153,10 @@ first attempt gets past the track join on this disc and drive.
 
 Next: the owner confirms Phase 2 passed and approves the Phase 3 plan.
 Phase 3 is not started.
+
+The owner sent the real `disc.toc`, saved as
+`tests/samples/real-vcd.disc.toc`. It matches the prediction exactly:
+track 1 is 24720 blocks at the start of `disc.bin`; track 2 is 70144 blocks
+(15 min 35 s) starting at byte 58141440, with a 152-block gap that is in the
+map but not in the file. Still waiting for the owner's "approved" before
+building Phase 3.
