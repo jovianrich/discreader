@@ -69,3 +69,66 @@ run_limited() {
   done
   wait "$pid"
 }
+
+# choose_disc_folder RIPS_DIR NEEDS_FILE DONE_NAME WHAT_IS_NEEDED
+#
+# Finds the disc folders in RIPS_DIR that contain NEEDS_FILE (a path
+# inside the disc folder) and do not yet contain DONE_NAME. If there is
+# one, picks it; if several, shows a numbered list and asks.
+#
+# Sets CHOSEN_DISC to the folder's name and returns 0, or returns:
+#   1  no disc folder has NEEDS_FILE at all
+#   2  every folder that has it is already done
+#   3  the owner gave no usable answer
+# Also sets DONE_COUNT.
+choose_disc_folder() {
+  local rips="$1" needs="$2" done_name="$3" list folder name count answer tries=0
+  CHOSEN_DISC=""
+  DONE_COUNT=0
+  list="$(mktemp "${TMPDIR:-/tmp}/vcdlist.XXXXXX")" || return 3
+  if [ -d "$rips" ]; then
+    for folder in "$rips"/*/; do
+      [ -s "${folder}${needs}" ] || continue
+      name="$(basename "$folder")"
+      if [ -e "${folder}${done_name}" ]; then
+        DONE_COUNT=$((DONE_COUNT + 1))
+      else
+        printf '%s\n' "$name" >>"$list"
+      fi
+    done
+  fi
+  count="$(grep -c '' "$list")"
+  if [ "$count" -eq 0 ]; then
+    rm -f "$list"
+    [ "$DONE_COUNT" -gt 0 ] && return 2
+    return 1
+  fi
+  if [ "$count" -eq 1 ]; then
+    CHOSEN_DISC="$(cat "$list")"
+    rm -f "$list"
+    say "  Found one: $CHOSEN_DISC"
+    return 0
+  fi
+  say "  Found $count:"
+  gap
+  awk '{ printf "    %d. %s\n", NR, $0 }' "$list"
+  gap
+  while [ -z "$CHOSEN_DISC" ]; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 5 ] ||
+       ! read -r -p "  Type the number of the one to do and press Return: " answer; then
+      rm -f "$list"
+      return 3
+    fi
+    case "$answer" in
+      ''|*[!0-9]*) say "  Please type just a number from the list."; continue ;;
+    esac
+    if [ "$answer" -lt 1 ] || [ "$answer" -gt "$count" ]; then
+      say "  Please type a number between 1 and $count."
+      continue
+    fi
+    CHOSEN_DISC="$(sed -n "${answer}p" "$list")"
+  done
+  rm -f "$list"
+  return 0
+}

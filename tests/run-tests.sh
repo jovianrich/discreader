@@ -170,6 +170,9 @@ run_extract() { # typed answers
 fake_home="$(mktemp -d)"
 rips="$fake_home/Movies/VCD Rips"
 
+out="$(HOME="$fake_home" VCD_TEST_MODE=1 TERM=dumb bash "./Convert to MP4.command" 2>&1 </dev/null)"
+check "convert: says so when there are no original videos" "yes" "$(has "$out" "No original videos were found")"
+
 out="$(run_extract "")"
 check "extract: says so when there are no disc copies" "yes" "$(has "$out" "No disc copies were found")"
 
@@ -191,6 +194,38 @@ else
   check "extract: report is saved" "yes" "$(exists "$rips/Sample one/Extract report.txt")"
   check "extract: used the standard tool on an ordinary disc" "1" "$(grep -c '^1 standard tool' "$rips/Sample one/Extract report.txt")"
   check "extract: no temporary files left in the disc folder" "4" "$(find "$rips/Sample one" -mindepth 1 -maxdepth 1 | grep -c '')"
+
+  # Part 7: Convert to MP4, using the video just pulled out. This uses
+  # the real ffmpeg, not a stand-in.
+  run_convert() { # typed answers
+    HOME="$fake_home" VCD_TEST_MODE=1 TERM=dumb bash "./Convert to MP4.command" 2>&1 <<<"$1"
+  }
+  mpg="$rips/Sample one/Original video/Video 1.mpg"
+  mp4="$rips/Sample one/MP4/Video 1.mp4"
+  before_mpg="$(cksum <"$mpg")"
+  out="$(run_convert "")"
+  check "convert: reports success" "yes" "$(has "$out" "Converted to MP4 without errors")"
+  check "convert: MP4 is saved" "yes" "$(exists "$mp4")"
+  check "convert: original is left unchanged" "$before_mpg" "$(cksum <"$mpg")"
+  facts="$(ffprobe -v error -show_entries stream=codec_name,width,height,display_aspect_ratio:format=duration -of default=noprint_wrappers=1 "$mp4" 2>&1)"
+  check "convert: picture is H.264" "yes" "$(has "$facts" "codec_name=h264")"
+  check "convert: sound is AAC" "yes" "$(has "$facts" "codec_name=aac")"
+  check "convert: picture size is not changed" "yes" "$(has "$facts" "width=352
+height=240")"
+  check "convert: shape is marked as 4:3" "yes" "$(has "$facts" "display_aspect_ratio=4:3")"
+  check "convert: length matches the original" "yes" "$(has "$out" "same as the original")"
+  check "convert: report is saved" "yes" "$(exists "$rips/Sample one/Convert report.txt")"
+  out="$(run_convert "")"
+  check "convert: will not redo a disc that is already done" "yes" "$(has "$out" "already has its MP4")"
+  check "convert: first MP4 left alone" "1" "$(find "$rips/Sample one" -name '*.mp4' | grep -c '')"
+
+  # A video file that is not really video.
+  mkdir -p "$rips/Broken/Original video"
+  head -c 50000 /dev/urandom >"$rips/Broken/Original video/Video 1.mpg"
+  out="$(run_convert "")"
+  check "convert: reports a file it cannot convert" "yes" "$(has "$out" "COULD NOT BE MADE")"
+  check "convert: does not claim success for it" "no" "$(has "$out" "without errors")"
+  mv "$rips/Broken" "$fake_home/parked-broken"
 
   out="$(run_extract "")"
   check "extract: will not redo a disc that is already done" "yes" "$(has "$out" "already has its video")"

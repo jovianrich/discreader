@@ -6,8 +6,8 @@ Last updated: 2026-11-29
 |-------|------------|--------|
 | 1 | Set up and check the disc | Passed (owner confirmed 2026-11-29) |
 | 2 | Copy the disc to the Mac | Passed (owner confirmed 2026-11-30) |
-| 3 | Pull the video out of the copy | Second test worked. Waiting for the owner to watch the video and confirm |
-| 4 | Convert to MP4 | Not started |
+| 3 | Pull the video out of the copy | Passed (owner approved moving on, 2026-11-30) |
+| 4 | Convert to MP4 | Built, waiting for the owner's test |
 | 5 | One step, many discs, damaged discs | Not started |
 
 ## Session notes
@@ -273,3 +273,37 @@ an earlier guess:
 
 Still waiting for the owner to say how the video looks and sounds in VLC,
 and to approve the Phase 4 plan.
+
+## Phase 4 (built 2026-11-30, waiting for the owner's test)
+
+The owner replied "approved" to the request to confirm Phase 3 and approve
+the Phase 4 plan. Note: they did not say in words how the video looked in
+VLC. The approval was taken as confirmation; they were asked to say so if
+that is wrong.
+
+Built:
+
+- `Convert to MP4.command`: finds discs with `Original video/Video 1.mpg`
+  and no `MP4` folder (asks which if several), converts each `Video N.mpg`
+  to `MP4/Video N.mp4`, checks it, and saves `Convert report.txt`.
+- Settings: H.264 with libx264, `-preset slow -crf 17`, `-pix_fmt
+  yuv420p`, `-aspect 4:3`, AAC sound at 192k, `-movflags +faststart`.
+  Picture size and frame rate are left as they are. If this ffmpeg has no
+  libx264 it falls back to the Mac's `h264_videotoolbox`; that fallback
+  has not been run anywhere.
+- Checks after converting: has picture, has sound if the original had it,
+  length within 2 seconds of the original.
+- `choose_disc_folder` in `lib/common.sh` is the disc-picking code shared
+  for new tools. `Extract Video.command` still has its own older copy;
+  Phase 5 should move it over.
+- `docs/HOW-TO-TEST-PHASE-4.md`: the owner's test steps.
+
+Tested here: shellcheck, and `tests/run-tests.sh` (113 checks pass) using the
+real ffmpeg on a sample video: H.264 and AAC, 352x240 unchanged, shape
+marked 4:3, length matches, original file unchanged.
+
+Not tested, only possible on the owner's Mac: the real 15-minute video, the
+Homebrew build of ffmpeg, and how the MP4 looks and sounds in QuickTime.
+
+Next: the owner runs the Phase 4 checkpoint. Do not start Phase 5 until
+they say it passed.
