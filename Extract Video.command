@@ -202,56 +202,132 @@ if [ -n "$free_kb" ] && [ "$free_kb" -lt "$need_kb" ]; then
             "What to do: free up some space, then try again."
 fi
 
-# ---- Step 4: rebuild a whole image and extract ----------------------------
+# ---- Step 4: find the video blocks ----------------------------------------
 gap
-say "Step 3 of 4: preparing a temporary working copy..."
-if [ "$gap_blocks" -gt 0 ]; then
-  say "  Putting blank filler back where the stepped-over joins were"
-  say "  ($gap_blocks blocks), so everything lines up as it did on the disc."
-fi
-if ! build_whole_image "$bin_file" "$layout_file" "$work_dir/whole.bin" "$work_dir/whole.cue"; then
-  say "build_whole_image failed" >>"$log_file"
-  stop_with "The temporary working copy could not be made." \
-            "Nothing was extracted, and the disc copy is untouched." \
-            "What to do: check there is free space, try again, and if it" \
-            "fails again send Claude the file \"$(basename "$log_file")\"."
-fi
-{
-  gap
-  say "===== Map of the temporary whole image ====="
-  cat "$work_dir/whole.cue"
-} >>"$log_file"
+say "Step 3 of 4: finding the video inside each track..."
+say "  This looks at every block of the copy and takes about a minute."
+problems=0
+plan_file="$work_dir/plan.txt"   # track, first video block, how many blocks
+: >"$plan_file"
+while read -r n gap_b offset len start; do
+  [ "$n" -eq 1 ] && continue
+  classes="$work_dir/classes-$n.txt"
+  classify_blocks "$bin_file" "$offset" "$len" >"$classes"
+  first="$(awk '$2 == "V" { print $1; exit }' "$classes")"
+  last="$(awk '$2 == "V" { l = $1 } END { print l }' "$classes")"
+  {
+    gap
+    say "===== Blocks in track $n ($len blocks) ====="
+    say "Runs of block kinds in order (V video, E empty, N not Form 2):"
+    awk '{ print $2 }' "$classes" | uniq -c | head -40
+    say "Most common block labels:"
+    awk '{ print $3 }' "$classes" | sort | uniq -c | sort -rn | head -12
+    say "First video block: ${first:-none}   Last video block: ${last:-none}"
+  } >>"$log_file"
+  if [ -z "$first" ]; then
+    say "  Track $n: no video blocks found."
+    problems=$((problems + 1))
+    continue
+  fi
+  count=$((last - first + 1))
+  odd="$(awk -v a="$first" -v b="$last" '$1 >= a && $1 <= b && $2 == "N"' "$classes" | grep -c '')"
+  say "Blocks inside the video that are not Form 2: $odd" >>"$log_file"
+  if [ "$odd" -gt 0 ]; then
+    problems=$((problems + 1))
+  fi
+  printf '%d %d %d\n' "$n" $((offset + first)) "$count" >>"$plan_file"
+  say "  Track $n: video found, $count blocks."
+done <"$layout_file"
 
+if [ ! -s "$plan_file" ]; then
+  rule
+  say "RESULT: No video could be found in this disc copy."
+  gap
+  say "Nothing was saved, and the disc copy is untouched."
+  say "What to do: send Claude the file \"$(basename "$log_file")\". It is here:"
+  say "  $log_file"
+  [ -z "${VCD_TEST_MODE:-}" ] && open -R "$log_file" 2>/dev/null
+  pause_before_close
+  exit 1
+fi
+
+# ---- Step 4b: pull the video out -------------------------------------------
 gap
 say "Step 4 of 4: pulling out the video..."
-say "  The lines below come from the extraction tool itself. Any that"
-say "  start with ++ WARN are routine notes and can be ignored."
-gap
 mkdir "$work_dir/out" || stop_with "Could not create a work folder."
+
+# First the standard extraction tool. It cannot cope with a disc copy
+# that has gaps missing, so it is given a temporary whole image with
+# blank filler put back where the stepped-over joins were. Its result
+# is only used if it is exactly the size the block count says it
+# should be. Otherwise the video blocks are taken out directly.
+standard_ran="no"
+if [ -z "${VCD_SKIP_STANDARD_TOOL:-}" ] &&
+   build_whole_image "$bin_file" "$layout_file" "$work_dir/whole.bin" "$work_dir/whole.cue"; then
+  {
+    gap
+    say "===== Map of the temporary whole image ====="
+    cat "$work_dir/whole.cue"
+    gap
+    say "===== vcdxrip ====="
+  } >>"$log_file"
+  (
+    cd "$work_dir/out" || exit 1
+    vcdxrip --bin-file=../whole.bin --cue-file=../whole.cue \
+            --nofiles --nosegments >"$work_dir/rip.txt" 2>&1
+    echo "Finished with code: $?" >>"$work_dir/rip.txt"
+  )
+  {
+    cat "$work_dir/rip.txt"
+    say "Files produced:"
+    ls -l "$work_dir/out"
+  } >>"$log_file" 2>&1
+  standard_ran="yes"
+fi
+rm -f "$work_dir/whole.bin"
+
+mkdir "$work_dir/final" || stop_with "Could not create a work folder."
+methods="$work_dir/methods.txt"
+: >"$methods"
+number=0
+while read -r n first_block count; do
+  number=$((number + 1))
+  want_bytes=$((count * VIDEO_BYTES_PER_BLOCK))
+  standard_file="$work_dir/out/$(printf 'avseq%02d.mpg' $((n - 1)))"
+  final_file="$work_dir/final/$(printf '%03d' "$number").mpg"
+  if [ "$standard_ran" = "yes" ] && [ -s "$standard_file" ] &&
+     [ "$(file_bytes "$standard_file")" -eq "$want_bytes" ]; then
+    mv "$standard_file" "$final_file"
+    printf '%d standard tool (vcdxrip)\n' "$number" >>"$methods"
+    say "  Track $n: pulled out with the standard tool."
+  else
+    how="$(strip_method_name)"
+    dd if="$bin_file" bs="$BLOCK_BYTES" skip="$first_block" count="$count" 2>/dev/null |
+      strip_blocks >"$final_file" 2>>"$log_file"
+    got_bytes="$(file_bytes "$final_file")"
+    lead="$(od -An -tx1 -N4 "$final_file" | tr -d ' \n')"
+    printf '%d direct (%s)\n' "$number" "$how" >>"$methods"
+    say "  Track $n: the standard tool could not handle this disc, so the"
+    say "           video blocks were taken out directly instead."
+    if [ "$got_bytes" -ne "$want_bytes" ] || [ "$lead" != "000001ba" ]; then
+      say "Direct extraction check FAILED for track $n: got $got_bytes bytes, wanted $want_bytes; first bytes $lead" >>"$log_file"
+      rm -f "$final_file"
+      problems=$((problems + 1))
+    fi
+  fi
+done <"$plan_file"
 {
   gap
-  say "===== vcdxrip ====="
+  say "===== How each video was pulled out ====="
+  cat "$methods"
 } >>"$log_file"
-(
-  cd "$work_dir/out" || exit 1
-  vcdxrip --bin-file=../whole.bin --cue-file=../whole.cue \
-          --nofiles --nosegments --progress 2>&1
-) | tee "$work_dir/rip-raw.txt"
-rip_status="${PIPESTATUS[0]}"
-gap
-{
-  tr '\r' '\n' <"$work_dir/rip-raw.txt" | grep -v '^#extract' | grep -v '^[[:space:]]*$'
-  say "Finished with code: $rip_status"
-  say "Files produced:"
-  ls -l "$work_dir/out"
-} >>"$log_file" 2>&1
 
 found=0
-for f in "$work_dir/out"/avseq*.mpg; do
+for f in "$work_dir/final"/*.mpg; do
   [ -s "$f" ] && found=$((found + 1))
 done
 
-if [ "$rip_status" -ne 0 ] || [ "$found" -eq 0 ]; then
+if [ "$found" -eq 0 ]; then
   rule
   say "RESULT: The video could NOT be pulled out."
   gap
@@ -271,13 +347,13 @@ if ! mkdir "$video_dir_claimed" 2>/dev/null; then
 fi
 video_dir="$video_dir_claimed"
 
-problems=0
 summary="$work_dir/summary.txt"
 : >"$summary"
 number=0
-for f in "$work_dir/out"/avseq*.mpg; do
+for f in "$work_dir/final"/*.mpg; do
   [ -s "$f" ] || continue
-  number=$((number + 1))
+  number="$(basename "$f" .mpg)"
+  number=$((10#$number))
   target="$video_dir/Video $number.mpg"
   if ! mv "$f" "$target"; then
     problems=$((problems + 1))
@@ -288,17 +364,6 @@ for f in "$work_dir/out"/avseq*.mpg; do
   size_bytes="$(file_bytes "$target")"
   size_mb=$((size_bytes / 1000000))
   note=""
-
-  # Compare with the size of the matching track. A video fills its track
-  # apart from a short blank margin at each end.
-  track_blocks="$(awk -v t=$((number + 1)) '$1 == t { print $4 - $5 + $2 }' "$layout_file")"
-  if [ -n "$track_blocks" ]; then
-    video_blocks=$((size_bytes / VIDEO_BYTES_PER_BLOCK))
-    if [ $((video_blocks + 400)) -lt $((track_blocks * 9 / 10)) ]; then
-      note="$note SHORTER THAN ITS TRACK."
-      problems=$((problems + 1))
-    fi
-  fi
 
   # Ask ffprobe (part of ffmpeg) what is inside the file.
   length_words="length unknown"

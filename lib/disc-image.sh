@@ -110,3 +110,59 @@ build_whole_image() {
 file_bytes() {
   wc -c <"$1" | tr -d ' '
 }
+
+# classify_blocks DISC_BIN OFFSET LENGTH
+#
+# Looks at every block of one track and prints a line for each:
+#   position-in-track  kind  label
+# where kind is
+#   V  a video block: marked "Form 2" and starting with the four bytes
+#      that begin every chunk of MPEG video (00 00 01 ba)
+#   E  marked "Form 2" but empty or not video (the blank margins)
+#   N  not marked "Form 2" at all
+# and label is the block's 4-byte address label (its "subheader").
+#
+# Uses only dd, od and awk, which every Mac has.
+classify_blocks() {
+  dd if="$1" bs="$BLOCK_BYTES" skip="$2" count="$3" 2>/dev/null |
+    od -An -v -tx1 |
+    awk 'NR % 147 == 2 {
+      form2 = index("2367abef", substr($3, 1, 1)) > 0
+      video = form2 && $9 == "00" && $10 == "00" && $11 == "01" && $12 == "ba"
+      print int(NR / 147), (video ? "V" : (form2 ? "E" : "N")), $1 $2 $3 $4
+    }'
+}
+
+# strip_blocks
+#
+# Reads raw 2352-byte blocks and writes just the 2324 bytes of video
+# from each, dropping the 24 bytes of addressing in front and the 4
+# bytes of error-checking behind. There are two ways to do it and they
+# give identical results; perl is used if the Mac has it, otherwise
+# ffmpeg (which is told to treat each block as a one-line picture and
+# crop it, which copies the bytes untouched).
+strip_blocks() {
+  local how="${VCD_STRIP_WITH:-}"
+  if [ -z "$how" ]; then
+    if command -v perl >/dev/null 2>&1; then how="perl"; else how="ffmpeg"; fi
+  fi
+  STRIP_METHOD="$how"
+  if [ "$how" = "perl" ]; then
+    perl -e 'binmode STDIN; binmode STDOUT;
+             while (read(STDIN, $b, 2352) == 2352) { print substr($b, 24, 2324) }'
+  else
+    ffmpeg -loglevel error -f rawvideo -pixel_format gray -video_size 2352x1 -i - \
+           -vf crop=2324:1:24:0 -f rawvideo -pix_fmt gray -y /dev/stdout
+  fi
+}
+
+# Says which method strip_blocks will use, without running it.
+strip_method_name() {
+  if [ -n "${VCD_STRIP_WITH:-}" ]; then
+    printf '%s' "$VCD_STRIP_WITH"
+  elif command -v perl >/dev/null 2>&1; then
+    printf 'perl'
+  else
+    printf 'ffmpeg'
+  fi
+}

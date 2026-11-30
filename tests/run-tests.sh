@@ -189,7 +189,8 @@ else
   check "extract: disc copy is left unchanged" "$before" "$(cksum <"$rips/Sample one/Disc image/disc.bin")"
   check "extract: reports picture size" "yes" "$(has "$out" "picture 352x240")"
   check "extract: report is saved" "yes" "$(exists "$rips/Sample one/Extract report.txt")"
-  check "extract: no temporary files left in the disc folder" "3" "$(ls "$rips/Sample one" | grep -vc source.mpg)"
+  check "extract: used the standard tool on an ordinary disc" "1" "$(grep -c '^1 standard tool' "$rips/Sample one/Extract report.txt")"
+  check "extract: no temporary files left in the disc folder" "4" "$(find "$rips/Sample one" -mindepth 1 -maxdepth 1 | grep -c '')"
 
   out="$(run_extract "")"
   check "extract: will not redo a disc that is already done" "yes" "$(has "$out" "already has its video")"
@@ -204,6 +205,28 @@ x
   check "extract: rejects an answer that is not a number" "yes" "$(has "$out" "just a number")"
   check "extract: does the one that was chosen" "yes" "$(exists "$rips/Sample two/Original video/Video 1.mpg")"
   check "extract: leaves the other one alone" "no" "$(exists "$rips/Sample three/Original video")"
+
+  # A disc like the owner's, where the standard tool gives up at once.
+  for how in perl ffmpeg; do
+    bash tests/make-sample-disc.sh "$rips/Odd $how" odd-start
+    mv "$rips/Sample three" "$fake_home/parked"
+    out="$(VCD_STRIP_WITH=$how run_extract "")"
+    mv "$fake_home/parked" "$rips/Sample three"
+    check "extract ($how): copes when the standard tool gives up" "yes" "$(has "$out" "taken out directly")"
+    check "extract ($how): still reports success" "yes" "$(has "$out" "Video pulled out without errors")"
+    cmp -s "$rips/Odd $how/Original video/Video 1.mpg" "$rips/Odd $how/source.mpg"
+    check "extract ($how): direct video is identical to what was put on the disc" "0" "$?"
+    check "extract ($how): report records the method" "1" "$(grep -c "^1 direct ($how)" "$rips/Odd $how/Extract report.txt")"
+    check "extract ($how): report shows the odd blocks" "1" "$(grep -c '^ *5 N$' "$rips/Odd $how/Extract report.txt")"
+  done
+
+  bash tests/make-sample-disc.sh "$rips/Blank" no-video
+  mv "$rips/Sample three" "$fake_home/parked"
+  out="$(run_extract "")"
+  mv "$fake_home/parked" "$rips/Sample three"
+  check "extract: says so when a track holds no video" "yes" "$(has "$out" "No video could be found")"
+  check "extract: saves nothing when there is no video" "no" "$(exists "$rips/Blank/Original video")"
+  mv "$rips/Blank" "$fake_home/parked-blank"
 
   # Damage the remaining copy in two different ways.
   bytes="$(wc -c <"$rips/Sample three/Disc image/disc.bin")"

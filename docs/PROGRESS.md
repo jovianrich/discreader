@@ -6,7 +6,7 @@ Last updated: 2026-11-29
 |-------|------------|--------|
 | 1 | Set up and check the disc | Passed (owner confirmed 2026-11-29) |
 | 2 | Copy the disc to the Mac | Passed (owner confirmed 2026-11-30) |
-| 3 | Pull the video out of the copy | Built, waiting for the owner's test |
+| 3 | Pull the video out of the copy | First test failed, fixed, waiting for the owner's second test |
 | 4 | Convert to MP4 | Not started |
 | 5 | One step, many discs, damaged discs | Not started |
 
@@ -204,3 +204,40 @@ right.
 
 Next: the owner runs the Phase 3 checkpoint. Do not start Phase 4 until
 they say it passed.
+
+## Phase 3, first test on the owner's Mac (2026-11-29 evening): failed, then fixed
+
+The report showed `vcdxrip` printing "encountered non-form2 sector --
+leaving loop" and writing a 0-byte `avseq01.mpg`. Reading its source
+(`vcd_xml_rip.c`) showed why: it starts at the first block of the track and
+gives up the moment a block is not marked "Form 2". So the first block of
+track 2 on this disc is not marked Form 2. A standard VCD marks every block
+of a video track that way; this Photodex-made disc does not. Exactly what is
+there is not known yet. The next report will show it.
+
+What was changed in `Extract Video.command`:
+
+- It now looks at every block of each video track itself (`classify_blocks`
+  in `lib/disc-image.sh`, using only dd, od and awk) and finds the run of
+  real video blocks: Form 2 blocks that start with the MPEG marker
+  00 00 01 ba.
+- `vcdxrip` is still run first, as the plan's chosen tool. Its output is
+  used only if it is exactly the size the block count says it should be.
+- Otherwise the video blocks are taken out directly (`strip_blocks`): the
+  2324 bytes of video from each 2352-byte block. This uses perl if the Mac
+  has it, otherwise an ffmpeg crop trick. The owner approved a direct
+  fallback as part of the Phase 3 plan.
+- The report now lists the runs of block kinds and the commonest block
+  labels for each video track.
+
+Proof that the direct route is right: on the sample disc, the standard
+tool, the perl route and the ffmpeg route all produce the same file, byte
+for byte, and it equals the video that was put on the disc.
+
+Tested here: shellcheck and `tests/run-tests.sh` (99 checks pass). The
+sample disc builder can now imitate the owner's disc (`odd-start`), and
+with it `vcdxrip` fails here with the same message and the same 0-byte
+file as on the owner's Mac.
+
+Still unknown until the owner's test: what the real disc's blocks look
+like, so whether "Form 2 block starting 00 00 01 ba" finds its video.

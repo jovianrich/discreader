@@ -3,7 +3,11 @@
 # way as the owner's real disc: two tracks, with the 152-block join
 # before track 2 described in the map but left out of the file.
 #
-# Usage: make-sample-disc.sh FOLDER
+# Usage: make-sample-disc.sh FOLDER [odd-start | no-video]
+#   odd-start  the first five blocks of the video track are not marked
+#              "Form 2". The owner's real disc is like this in some way,
+#              and it makes the standard extraction tool give up at once.
+#   no-video   the video track is entirely blank.
 # Creates FOLDER/Disc image/disc.bin and disc.toc, and FOLDER/source.mpg,
 # which is the video that went in and so is what should come back out.
 #
@@ -45,5 +49,15 @@ ZERO MODE2_RAW 00:02:02
 DATAFILE "disc.bin" #$((len1 * 2352)) $(msf "$len2") // length in bytes: $((len2 * 2352))
 START 00:02:02
 TOC
+case "$2" in
+  odd-start)
+    for i in 0 1 2 3 4; do
+      dd if=/dev/zero of="$out/Disc image/disc.bin" bs=1 count=8 conv=notrunc \
+         seek=$(( (len1 + i) * 2352 + 16 )) 2>/dev/null
+    done ;;
+  no-video)
+    dd if=/dev/zero of="$out/Disc image/disc.bin" bs=2352 count="$len2" conv=notrunc \
+       seek="$len1" 2>/dev/null ;;
+esac
 cp "$tmp/source.mpg" "$out/source.mpg"
 rm -rf "$tmp"

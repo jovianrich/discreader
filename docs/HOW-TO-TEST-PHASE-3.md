@@ -27,8 +27,10 @@ need the disc or the drive. Allow about 10 minutes.
 ## What you should see
 
 - Four numbered steps. Step 2 should say there are 2 tracks, and that track 2
-  is video of about 15 min 35 s.
-- A line or two starting with `++ WARN`. These are routine and can be ignored.
+  is video of about 15 min 35 s. Step 3 takes about a minute.
+- Step 4 will probably say the standard tool could not handle this disc and
+  the video blocks were taken out directly instead. That is expected for this
+  disc and is not an error.
 - `RESULT: Video pulled out without errors.`
 - One line describing `Video 1.mpg`: about 15 minutes long, picture 352x240,
   roughly 160 MB.
@@ -46,5 +48,6 @@ The picture will look small and soft. That is how VCDs are, not a fault.
 ## Tell Claude what happened
 
 Send the `RESULT:` line and say how the video looked and sounded. If anything
-is wrong, open **Extract report.txt** in the `peppermintcreek` folder, select
-all the text, copy it, and paste it to Claude.
+is wrong, open the newest **Extract report** file in the `peppermintcreek`
+folder (after a second run its name ends with a date and time), select all the
+text, copy it, and paste it to Claude.
