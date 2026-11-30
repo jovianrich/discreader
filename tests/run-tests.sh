@@ -151,6 +151,73 @@ check "copy: explains when the Mac will not release the disc" "yes" "$(has "$out
 check "copy: no disc image when the disc was not released" "no" "$(exists "$rips/Busy disc/Disc image/disc.bin")"
 rm -rf "$fake_home"
 
+# Part 5: reading the disc's map.
+. lib/disc-image.sh
+check "map: owner's real disc is read correctly" "1 0 0 24720 0|2 152 24720 70144 152|" \
+  "$(read_toc_layout tests/samples/real-vcd.disc.toc | tr '\n' '|')"
+odd_map="$(mktemp)"
+printf 'CD_DA\n\nTRACK AUDIO\nFILE "disc.bin" 0 03:00:00\n' >"$odd_map"
+read_toc_layout "$odd_map" >/dev/null 2>&1
+check "map: an unfamiliar layout is refused, not guessed" "1" "$?"
+rm -f "$odd_map"
+check "map: block count to disc time" "05:31:47" "$(blocks_to_msf 24872)"
+
+# Part 6: Extract Video, start to finish, on a small real VCD disc copy
+# built on the spot. This uses the real extraction tool, not a stand-in.
+run_extract() { # typed answers
+  HOME="$fake_home" VCD_TEST_MODE=1 TERM=dumb bash "./Extract Video.command" 2>&1 <<<"$1"
+}
+fake_home="$(mktemp -d)"
+rips="$fake_home/Movies/VCD Rips"
+
+out="$(run_extract "")"
+check "extract: says so when there are no disc copies" "yes" "$(has "$out" "No disc copies were found")"
+
+bash tests/make-sample-disc.sh "$rips/Sample one"
+made=$?
+if [ "$made" -eq 2 ] || ! command -v vcdxrip >/dev/null 2>&1; then
+  echo "skip  extract tests (ffmpeg or vcdimager is not installed here)"
+else
+  check "extract: sample disc copy was built" "0" "$made"
+  before="$(cksum <"$rips/Sample one/Disc image/disc.bin")"
+
+  out="$(run_extract "")"
+  check "extract: reports success" "yes" "$(has "$out" "Video pulled out without errors")"
+  check "extract: video file is saved" "yes" "$(exists "$rips/Sample one/Original video/Video 1.mpg")"
+  cmp -s "$rips/Sample one/Original video/Video 1.mpg" "$rips/Sample one/source.mpg"
+  check "extract: video is identical to what was put on the disc" "0" "$?"
+  check "extract: disc copy is left unchanged" "$before" "$(cksum <"$rips/Sample one/Disc image/disc.bin")"
+  check "extract: reports picture size" "yes" "$(has "$out" "picture 352x240")"
+  check "extract: report is saved" "yes" "$(exists "$rips/Sample one/Extract report.txt")"
+  check "extract: no temporary files left in the disc folder" "3" "$(ls "$rips/Sample one" | grep -vc source.mpg)"
+
+  out="$(run_extract "")"
+  check "extract: will not redo a disc that is already done" "yes" "$(has "$out" "already has its video")"
+
+  bash tests/make-sample-disc.sh "$rips/Sample two"
+  bash tests/make-sample-disc.sh "$rips/Sample three"
+  out="$(run_extract "9
+x
+2")"
+  check "extract: lists the choices when there are several" "yes" "$(has "$out" "2. Sample two")"
+  check "extract: rejects a number not on the list" "yes" "$(has "$out" "between 1 and 2")"
+  check "extract: rejects an answer that is not a number" "yes" "$(has "$out" "just a number")"
+  check "extract: does the one that was chosen" "yes" "$(exists "$rips/Sample two/Original video/Video 1.mpg")"
+  check "extract: leaves the other one alone" "no" "$(exists "$rips/Sample three/Original video")"
+
+  # Damage the remaining copy in two different ways.
+  bytes="$(wc -c <"$rips/Sample three/Disc image/disc.bin")"
+  truncate -s $((bytes / 2)) "$rips/Sample three/Disc image/disc.bin"
+  out="$(run_extract "")"
+  check "extract: notices a disc copy that is cut short" "yes" "$(has "$out" "smaller than its map says")"
+  check "extract: saves nothing from a cut-short copy" "no" "$(exists "$rips/Sample three/Original video")"
+
+  printf 'CD_DA\nTRACK AUDIO\nFILE "disc.bin" 0 03:00:00\n' >"$rips/Sample three/Disc image/disc.toc"
+  out="$(run_extract "")"
+  check "extract: stops at a layout it does not understand" "yes" "$(has "$out" "does not understand yet")"
+fi
+rm -rf "$fake_home"
+
 echo
 if [ "$failures" -eq 0 ]; then
   echo "All tests passed."

@@ -5,8 +5,8 @@ Last updated: 2026-11-29
 | Phase | What it is | Status |
 |-------|------------|--------|
 | 1 | Set up and check the disc | Passed (owner confirmed 2026-11-29) |
-| 2 | Copy the disc to the Mac | Second test worked. Waiting for the owner to confirm it passed |
-| 3 | Pull the video out of the copy | Not started |
+| 2 | Copy the disc to the Mac | Passed (owner confirmed 2026-11-30) |
+| 3 | Pull the video out of the copy | Built, waiting for the owner's test |
 | 4 | Convert to MP4 | Not started |
 | 5 | One step, many discs, damaged discs | Not started |
 
@@ -160,3 +160,47 @@ track 1 is 24720 blocks at the start of `disc.bin`; track 2 is 70144 blocks
 (15 min 35 s) starting at byte 58141440, with a 152-block gap that is in the
 map but not in the file. Still waiting for the owner's "approved" before
 building Phase 3.
+
+## Phase 3 (built 2026-11-30, waiting for the owner's test)
+
+The owner confirmed Phase 2 passed and approved the Phase 3 plan.
+
+Built:
+
+- `Extract Video.command`: finds disc copies in `Movies/VCD Rips` that
+  have no `Original video` folder yet (asks which if several), reads
+  `disc.toc`, pulls each video out with `vcdxrip`, checks it with
+  `ffprobe`, and saves `Original video/Video N.mpg` plus
+  `Extract report.txt`.
+- `lib/disc-image.sh`: reads the map and rebuilds a whole image.
+- `tests/make-sample-disc.sh`: builds a small real VCD copy laid out like
+  the owner's disc.
+- `docs/HOW-TO-TEST-PHASE-3.md`: the owner's test steps.
+
+What was found while building:
+
+- `vcdxrip` cannot use the disc copy as it is. Given the map converted
+  with `toc2cue` (which writes the gap as `PREGAP`), it ran without any
+  error but produced the WRONG video: shorter and different. Given
+  `disc.toc` directly, it failed outright.
+- The fix: the tool first writes a temporary whole image, with blank
+  blocks put back where the gap was, and its own simple cue map. From
+  that, `vcdxrip` gives a video identical byte for byte to the one put on
+  the sample disc. The temporary image is deleted afterwards; `disc.bin`
+  is never changed. This stays within the plan's decisions (vcdimager
+  does the extracting; shell scripts only).
+- The tool refuses any map it does not fully understand instead of
+  guessing, because a wrong guess gives wrong video silently.
+- Menu stills ("segments") and the disc's plain files are not extracted,
+  only the video tracks. They remain in the disc image.
+
+Tested here: shellcheck, and `tests/run-tests.sh` (86 checks pass). Unlike
+Phase 2, the extraction tests use the real `vcdxrip` and `ffprobe` on a
+real sample image, including the byte-for-byte comparison.
+
+Not tested, only possible on the owner's Mac: the real 223 MB disc copy,
+the Homebrew builds of the tools, and whether the video looks and sounds
+right.
+
+Next: the owner runs the Phase 3 checkpoint. Do not start Phase 4 until
+they say it passed.
