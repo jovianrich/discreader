@@ -49,7 +49,7 @@ whole_seconds() {
   printf '%s\n' "$1" | sed -n 's/^duration=\([0-9][0-9]*\).*/\1/p' | head -1
 }
 
-clear 2>/dev/null
+start_screen
 rule
 say "  Convert original video to MP4"
 rule
@@ -77,17 +77,27 @@ fi
 # ---- Step 2: choose a disc ------------------------------------------------
 say "Step 1 of 3: looking for original videos in Movies > VCD Rips..."
 gap
-choose_disc_folder "$rips_dir" "Original video/Video 1.mpg" "MP4"
-case $? in
-  1) stop_with "No original videos were found in Movies > VCD Rips." \
-               "What to do: run \"Copy Disc\" and then \"Extract Video\" first." ;;
-  2) stop_with "Every disc in Movies > VCD Rips already has its MP4" \
-               "($DONE_COUNT found). Nothing to do." \
-               "This tool never overwrites. To do one again, first rename or" \
-               "move its \"MP4\" folder yourself." ;;
-  3) stop_with "No usable number was given. Nothing was done." ;;
-esac
-disc_name="$CHOSEN_DISC"
+if [ -n "${VCD_DISC_NAME:-}" ]; then
+  # "Rip VCD" is running this and has already chosen the disc.
+  disc_name="$VCD_DISC_NAME"
+  if [ ! -s "$rips_dir/$disc_name/Original video/Video 1.mpg" ] || [ -e "$rips_dir/$disc_name/MP4" ]; then
+    stop_with "The disc \"$disc_name\" is not ready for this step." \
+              "Nothing was done."
+  fi
+  say "  Using: $disc_name"
+else
+  choose_disc_folder "$rips_dir" "Original video/Video 1.mpg" "MP4"
+  case $? in
+    1) stop_with "No original videos were found in Movies > VCD Rips." \
+                 "What to do: run \"Copy Disc\" and then \"Extract Video\" first." ;;
+    2) stop_with "Every disc in Movies > VCD Rips already has its MP4" \
+                 "($DONE_COUNT found). Nothing to do." \
+                 "This tool never overwrites. To do one again, first rename or" \
+                 "move its \"MP4\" folder yourself." ;;
+    3) stop_with "No usable number was given. Nothing was done." ;;
+  esac
+  disc_name="$CHOSEN_DISC"
+fi
 disc_dir="$rips_dir/$disc_name"
 source_dir="$disc_dir/Original video"
 log_file="$disc_dir/Convert report.txt"
@@ -255,10 +265,15 @@ gap
 cat "$summary"
 gap
 say "Saved in: Movies > VCD Rips > $disc_name > MP4"
+if [ -e "$disc_dir/$PARTIAL_NOTE" ]; then
+  gap
+  say "Remember: this disc could only be partly copied, so the video"
+  say "ends early."
+fi
 gap
 say "Double-click an .mp4 to watch it. The picture is the same small"
 say "size as on the disc, so it looks best in a small window."
 say "The originals are still in the \"Original video\" folder."
-[ -z "${VCD_TEST_MODE:-}" ] && open "$mp4_dir" 2>/dev/null
+show_in_finder "$mp4_dir"
 pause_before_close
 exit "$final"

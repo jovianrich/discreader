@@ -9,6 +9,9 @@ rule() { say "------------------------------------------------------------"; }
 # Wait for the owner to press Return so the window does not vanish.
 pause_before_close() {
   [ -n "${VCD_TEST_MODE:-}" ] && return 0
+  # When "Rip VCD" is running this tool as one stage of several, it
+  # does the waiting itself at the very end.
+  [ -n "${VCD_PIPELINE:-}" ] && return 0
   gap
   read -r -p "Press Return to close this window. " _
 }
@@ -132,3 +135,27 @@ choose_disc_folder() {
   rm -f "$list"
   return 0
 }
+
+# Clears the window at the start of a tool, unless it is running as one
+# stage inside "Rip VCD", where the earlier stages should stay visible.
+start_screen() {
+  [ -n "${VCD_PIPELINE:-}" ] && { gap; return 0; }
+  clear 2>/dev/null
+}
+
+# Shows a file or folder in Finder. Does nothing during tests, or when
+# running as one stage inside "Rip VCD" (which opens the final folder).
+#   show_in_finder PATH          opens a folder
+#   show_in_finder --reveal PATH highlights a file in its folder
+show_in_finder() {
+  [ -n "${VCD_TEST_MODE:-}" ] && return 0
+  [ -n "${VCD_PIPELINE:-}" ] && return 0
+  if [ "$1" = "--reveal" ]; then
+    open -R "$2" 2>/dev/null
+  else
+    open "$1" 2>/dev/null
+  fi
+}
+
+# A disc that could only be partly copied has this note in its folder.
+PARTIAL_NOTE="PARTIAL COPY - read me.txt"

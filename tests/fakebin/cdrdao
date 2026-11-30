@@ -26,6 +26,42 @@ while [ $# -gt 0 ]; do
   shift
 done
 blocks=94864
+
+# With VCD_FAKE_IMAGE_DIR set, behave like a real drive holding the small
+# sample disc in that folder (made by make-sample-disc.sh): print the
+# list of tracks the way the real tool does, then hand over real data.
+if [ -n "$VCD_FAKE_IMAGE_DIR" ]; then
+  src="$VCD_FAKE_IMAGE_DIR/Disc image"
+  blk() { awk -v t="$1" 'BEGIN { split(t, p, ":"); print (p[1] * 60 + p[2]) * 75 + p[3] }'; }
+  len1=$(blk "$(awk '/^DATAFILE/ { print $3; exit }' "$src/disc.toc")")
+  len2=$(blk "$(awk '/^DATAFILE/ { n++; if (n == 2) print $4 }' "$src/disc.toc")")
+  start2=$((len1 + 152)); leadout=$((start2 + len2 + 2))
+  echo "Track   Mode    Flags  Start                Length"
+  echo "------------------------------------------------------------"
+  printf ' 1      DATA    4      00:00:00(%6d)     00:00:00(%6d)\n' 0 "$start2"
+  printf ' 2      DATA    4      00:00:00(%6d)     00:00:00(%6d)\n' "$start2" $((len2 + 2))
+  printf 'Leadout DATA    4      00:00:00(%6d)\n' "$leadout"
+  case "$VCD_FAKE_CDRDAO" in
+    dies-midway)
+      # Reads all of track 1 and about half of track 2, then the drive
+      # gives up. Leaves the data but no map, like the real tool.
+      head -c $(( (len1 + len2 / 2) * 2352 )) "$src/disc.bin" >"$datafile"
+      echo "ERROR: SCSI command failed:"
+      echo "ERROR: Read error while copying data from track."
+      exit 1 ;;
+    scratched)
+      # Reads everything but reports three bad blocks about two seconds
+      # into the video.
+      for b in 150 151 152; do
+        echo "Found L-EC error at sector $((start2 + b)) - ignored."
+      done ;;
+  esac
+  cp "$src/disc.bin" "$datafile"
+  cp "$src/disc.toc" "$toc"
+  echo "Reading of toc and track data finished successfully."
+  exit 0
+fi
+
 hard_error() {
   truncate -s $((24674 * 2352)) "$datafile"
   printf '05:27:00\r05:28:00\r'

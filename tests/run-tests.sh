@@ -129,7 +129,7 @@ out="$(run_copy vcd needs-tao "Factory fallback")"
 check "copy: factory-made disc falls back to the home-burned setting" "cdrdao_options=--read-raw --tao-source" "$(sed -n 3p "$rips/Factory fallback/Disc image/image-info.txt")"
 
 out="$(run_copy real-vcd fail "Total failure")"
-check "copy: total failure is reported" "yes" "$(has "$out" "The copy did NOT work")"
+check "copy: total failure is reported" "yes" "$(has "$out" "The copy did NOT finish")"
 check "copy: failure note is left in the folder" "yes" "$(exists "$rips/Total failure/COPY FAILED - read me.txt")"
 check "copy: no disc image claimed after failure" "no" "$(exists "$rips/Total failure/Disc image/disc.bin")"
 
@@ -240,6 +240,70 @@ x
   check "extract: rejects an answer that is not a number" "yes" "$(has "$out" "just a number")"
   check "extract: does the one that was chosen" "yes" "$(exists "$rips/Sample two/Original video/Video 1.mpg")"
   check "extract: leaves the other one alone" "no" "$(exists "$rips/Sample three/Original video")"
+
+  # Part 8: Rip VCD, the whole chain, with stand-ins for the drive and
+  # the copying tool, and the real extraction and conversion tools.
+  # The pretend drive holds the small sample disc.
+  disc_src="$fake_home/pretend-disc"
+  bash tests/make-sample-disc.sh "$disc_src"
+  sample_blocks=$(( $(wc -c <"$disc_src/Disc image/disc.bin") / 2352 ))
+  mkdir -p "$fake_home/samples"
+  sed "s/blocks:    94864/blocks:   $sample_blocks/" tests/samples/real-vcd.drutil.txt >"$fake_home/samples/pretend.drutil.txt"
+  cp tests/samples/real-vcd.diskutil.txt "$fake_home/samples/pretend.diskutil.txt"
+  run_rip() { # how the pretend copying tool behaves, typed answers
+    HOME="$fake_home" VCD_TEST_MODE=1 VCD_SAMPLE=pretend VCD_FAKE_CDRDAO="$1" \
+      VCD_SAMPLE_DIR="$fake_home/samples" VCD_FAKE_IMAGE_DIR="$disc_src" TERM=dumb \
+      PATH="$PWD/tests/fakebin:$PATH" bash "./Rip VCD.command" 2>&1 <<<"$2"
+  }
+  mv "$rips" "$fake_home/parked-rips"; mkdir -p "$rips"
+
+  out="$(run_rip ok "Holiday
+y
+
+Birthday
+n")"
+  check "rip: first disc finishes" "yes" "$(has "$out" 'DISC 1, "Holiday": finished without errors')"
+  check "rip: second disc finishes after answering y" "yes" "$(has "$out" 'DISC 2, "Birthday": finished without errors')"
+  check "rip: stops after answering n" "no" "$(has "$out" 'DISC 3')"
+  check "rip: first MP4 exists" "yes" "$(exists "$rips/Holiday/MP4/Video 1.mp4")"
+  check "rip: second MP4 exists" "yes" "$(exists "$rips/Birthday/MP4/Video 1.mp4")"
+  cmp -s "$rips/Holiday/Original video/Video 1.mpg" "$disc_src/source.mpg"
+  check "rip: original video is identical to what was on the disc" "0" "$?"
+  check "rip: says the disc was ejected" "yes" "$(has "$out" "The disc has been ejected")"
+  check "rip: final list names both discs" "yes" "$(has "$out" "Birthday: finished without errors.")"
+
+  out="$(run_rip scratched "Scratched
+n")"
+  check "rip: scratched disc still finishes" "yes" "$(has "$out" 'DISC 1, "Scratched": finished, with damaged spots')"
+  check "rip: says where the damage is" "yes" "$(has "$out" "Video 1: around 0 min 2 s (3 block(s))")"
+  check "rip: damage list is saved" "yes" "$(exists "$rips/Scratched/Damaged spots.txt")"
+  check "rip: scratched disc still gets an MP4" "yes" "$(exists "$rips/Scratched/MP4/Video 1.mp4")"
+
+  out="$(run_rip dies-midway "Half
+y
+n")"
+  check "rip: offers to rescue a copy that stopped part-way" "yes" "$(has "$out" "That part can be rescued")"
+  check "rip: partial disc is labelled PARTIAL" "yes" "$(has "$out" 'DISC 1, "Half": PARTIAL')"
+  check "rip: partial note is left in the folder" "yes" "$(exists "$rips/Half/PARTIAL COPY - read me.txt")"
+  check "rip: partial disc still gets an MP4" "yes" "$(exists "$rips/Half/MP4/Video 1.mp4")"
+  half_bytes="$(wc -c <"$rips/Half/Original video/Video 1.mpg" | tr -d ' ')"
+  cmp -s -n "$half_bytes" "$rips/Half/Original video/Video 1.mpg" "$disc_src/source.mpg"
+  check "rip: rescued video matches the start of the real video" "0" "$?"
+  check "rip: rescued video really is shorter" "yes" "$([ "$half_bytes" -lt "$(wc -c <"$disc_src/source.mpg")" ] && echo yes || echo no)"
+
+  out="$(run_rip dies-midway "Declined
+n
+n")"
+  check "rip: declining the rescue stops at stage 1" "yes" "$(has "$out" 'DISC 1, "Declined": stopped at stage 1')"
+  check "rip: declined rescue leaves the data labelled incomplete" "yes" "$(exists "$rips/Declined/Disc image/INCOMPLETE attempt 2 - disc.bin")"
+  check "rip: declined rescue makes no video" "no" "$(exists "$rips/Declined/Original video")"
+
+  out="$(HOME="$fake_home" VCD_TEST_MODE=1 VCD_SAMPLE=no-disc VCD_SAMPLE_DIR="$PWD/tests/samples" TERM=dumb \
+        PATH="$PWD/tests/fakebin:$PATH" bash "./Rip VCD.command" 2>&1 <<<"n")"
+  check "rip: explains when there is no disc" "yes" "$(has "$out" "does not see a disc")"
+  check "rip: no disc counts as stopped at stage 1" "yes" "$(has "$out" "DISC 1: stopped at stage 1")"
+
+  rm -rf "$rips"; mv "$fake_home/parked-rips" "$rips"
 
   # A disc like the owner's, where the standard tool gives up at once.
   for how in perl ffmpeg; do

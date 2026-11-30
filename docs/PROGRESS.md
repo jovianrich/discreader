@@ -7,8 +7,8 @@ Last updated: 2026-11-29
 | 1 | Set up and check the disc | Passed (owner confirmed 2026-11-29) |
 | 2 | Copy the disc to the Mac | Passed (owner confirmed 2026-11-30) |
 | 3 | Pull the video out of the copy | Passed (owner approved moving on, 2026-11-30) |
-| 4 | Convert to MP4 | Test worked. Waiting for the owner to watch the MP4 and confirm |
-| 5 | One step, many discs, damaged discs | Not started |
+| 4 | Convert to MP4 | Passed (owner confirmed 2026-11-30) |
+| 5 | One step, many discs, damaged discs | Built, waiting for the owner's test |
 
 ## Session notes
 
@@ -316,3 +316,52 @@ The owner reported "RESULT: Converted to MP4 without errors" and
 
 Not yet known: how the MP4 looks and sounds in QuickTime. The owner was
 asked, and was shown the Phase 5 plan. Phase 5 is not started.
+
+## Phase 5 (built 2026-11-30, waiting for the owner's test)
+
+The owner said the MP4 is fine in QuickTime, confirmed Phase 4, and approved
+the Phase 5 plan. They have 3 or 4 discs, all made the same way as the
+first (home-burned Photodex slideshows).
+
+Built:
+
+- `Rip VCD.command`: runs Copy Disc, Extract Video and Convert to MP4 in a
+  row for one disc, ejects the disc after the copy, prints one summary
+  line per disc, and asks "Do another disc?". It runs the other three
+  tools as they are, with `VCD_PIPELINE=1` (no pause, no Finder windows,
+  no screen clearing), `VCD_NAME_FILE` (Copy Disc writes the chosen name
+  there) and `VCD_DISC_NAME` (tells Extract and Convert which disc).
+- Damaged discs, part 1: when cdrdao reports blocks it could not read
+  properly ("L-EC error at sector N"), Copy Disc turns the block numbers
+  into "Video 1: around 7 min 20 s", shows them, and saves
+  `Damaged spots.txt` (`describe_damage` in `lib/disc-image.sh`).
+- Damaged discs, part 2: when both copy attempts stop part-way, Copy Disc
+  works out a map for the data that was read, from the track list cdrdao
+  printed (`rescue_map`), and offers to rescue it. A rescued disc gets
+  `PARTIAL COPY - read me.txt` in its folder and every later stage
+  mentions it. Check: `rescue_map` given the owner's real track list and
+  full block count reproduces the owner's real `disc.toc` exactly.
+- `README.md`: the plain-language instruction page.
+- Tidying: `Extract Video.command` now uses the shared
+  `choose_disc_folder`; all tools use `start_screen` and `show_in_finder`.
+- `docs/HOW-TO-TEST-PHASE-5.md`: the owner's test steps.
+
+Tested here: shellcheck, and `tests/run-tests.sh` (136 checks pass). The
+Rip VCD tests run the whole chain with stand-ins for the drive and cdrdao
+and the real extraction and conversion tools: two discs in a row, a
+scratched disc, a copy that stops half way (rescued, and declined), and no
+disc.
+
+Not tested, only possible on the owner's Mac:
+
+- The whole chain on real discs, and `drutil eject` followed by a second
+  disc.
+- Whether the one-line `xattr` step in the README makes double-clicking
+  work on macOS 27. The owner tried it once before; the result was never
+  reported.
+- Anything about real damaged discs. The damage handling has only met
+  imitation faults. In particular it is a guess that a scratch shows up
+  as an "L-EC error" line and not as a hard stop. The first real stop on
+  this drive (at the track join) was a hard one.
+
+Next: the owner runs the Phase 5 checkpoint. This is the last phase.

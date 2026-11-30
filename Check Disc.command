@@ -13,7 +13,7 @@ cd "$(dirname "$0")" || exit 1
 require_mac
 use_homebrew_tools
 
-clear 2>/dev/null
+start_screen
 rule
 say "  VCD disc check"
 rule
@@ -102,10 +102,8 @@ if mkdir -p "$report_dir" 2>/dev/null; then
   say "A report with the technical details was saved here:"
   say "  $report_file"
   say "If anything above looks wrong, send that file to Claude."
-  if [ -z "${VCD_TEST_MODE:-}" ]; then
-    # Show the report file in a Finder window so it is easy to find.
-    open -R "$report_file" 2>/dev/null
-  fi
+  # Show the report file in a Finder window so it is easy to find.
+  show_in_finder --reveal "$report_file"
 else
   gap
   say "Note: could not save a report file in Movies/VCD Rips."

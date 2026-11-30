@@ -161,7 +161,7 @@ explain_verdict() {
       fi
       gap
       say "RESULT: Good news. The Mac can see this disc and it looks"
-      say "like a VCD. It is ready to copy with the \"Copy Disc\" tool."
+      say "like a VCD. It is ready to copy with the \"Rip VCD\" tool."
       ;;
     *)
       say "Drive found: $DRIVE_NAME"

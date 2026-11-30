@@ -12,7 +12,7 @@ require_mac
 
 HOMEBREW_INSTALL_LINE='/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
 
-clear 2>/dev/null
+start_screen
 rule
 say "  VCD reader setup"
 rule
@@ -84,7 +84,7 @@ rule
 if [ -z "$missing" ]; then
   say "Everything is ready."
   gap
-  say "Next: put a VCD in the drive and double-click \"Check Disc\"."
+  say "Next: put a VCD in the drive and double-click \"Rip VCD\"."
   result=0
 else
   say "Setup did not finish. Could not install:$missing"

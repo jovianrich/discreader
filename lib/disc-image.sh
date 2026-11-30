@@ -166,3 +166,92 @@ strip_method_name() {
     printf 'ffmpeg'
   fi
 }
+
+# describe_damage LAYOUT_FILE
+#
+# Reads disc block numbers (one per line) that the drive could not read
+# properly, and says in plain words where they fall: in the index part
+# of the disc, or how far into which video.
+describe_damage() {
+  awk -v layout="$1" '
+    function words(s) { return int(s / 60) " min " (s % 60) " s" }
+    function flush() {
+      if (cur_track == "") return
+      if (cur_track == 1)
+        printf "  In the index part of the disc (not video): %d block(s)\n", cur_count
+      else if (cur_from == cur_to)
+        printf "  Video %d: around %s (%d block(s))\n", cur_track - 1, words(cur_from), cur_count
+      else
+        printf "  Video %d: from %s to %s (%d block(s))\n", cur_track - 1, words(cur_from), words(cur_to), cur_count
+      cur_track = ""
+    }
+    BEGIN {
+      pos = 0
+      while ((getline line < layout) > 0) {
+        split(line, f, " ")
+        n = f[1]; first[n] = pos + f[2]; last[n] = pos + f[2] + f[4] - 1
+        pos += f[2] + f[4]; tracks = n
+      }
+    }
+    /^[0-9]+$/ {
+      t = 0
+      for (i = 1; i <= tracks; i++) if ($1 >= first[i] && $1 <= last[i]) t = i
+      if (!t) { outside++; next }
+      sec = int(($1 - first[t]) / 75)
+      if (t == cur_track && (t == 1 || sec <= cur_to + 1)) { cur_to = sec; cur_count++; next }
+      flush()
+      cur_track = t; cur_from = sec; cur_to = sec; cur_count = 1
+    }
+    END {
+      flush()
+      if (outside) printf "  In the gaps between tracks (not video): %d block(s)\n", outside
+    }'
+}
+
+# rescue_map COPY_LOG STEPPED_OVER FILE_BLOCKS
+#
+# When a copy stops part-way, the copying tool leaves the data it read
+# but no map. This writes a map for that partial data, in the same form
+# the copying tool would have used, from the list of tracks it printed
+# before it started.
+#
+#   COPY_LOG      text containing the copying tool's list of tracks
+#   STEPPED_OVER  how many blocks it was told to step over at the end of
+#                 each track (2 or 45), or "none" for a factory-made disc
+#   FILE_BLOCKS   how many blocks of data were actually read
+#
+# Fails if there is not at least a little of a video track to rescue.
+rescue_map() {
+  awk -v stepped="$2" -v have="$3" -v block="$BLOCK_BYTES" '
+    function msf(b) { return sprintf("%02d:%02d:%02d", int(b / 75 / 60), int(b / 75) % 60, b % 75) }
+    # Lines of the track list look like:
+    #    2      DATA    4      05:31:47( 24872)     15:35:21( 70146)
+    #   Leadout DATA    4      21:06:68( 95018)
+    /^ *[0-9]+ +DATA / || /^ *Leadout / {
+      line = $0
+      sub(/^[^(]*\(/, "", line); sub(/\).*/, "", line)
+      if ($1 == "Leadout") { end = line + 0 } else { n = $1 + 0; start[n] = line + 0; tracks = n }
+    }
+    END {
+      if (tracks < 2 || end == 0) exit 1
+      tao = (stepped != "none")
+      skip = tao ? stepped + 0 : 0
+      offset = 0; useful = 0
+      out = "CD_ROM_XA\n"
+      for (k = 1; k <= tracks; k++) {
+        if (k < tracks) len = start[k + 1] - start[k] - (tao ? 150 + skip : 0)
+        else            len = end - start[k] - skip
+        if (offset + len > have) len = have - offset
+        if (len <= 0) break
+        out = out "\n\n// Track " k "\nTRACK MODE2_RAW\nNO COPY\n"
+        if (k > 1 && tao) out = out "ZERO MODE2_RAW " msf(150 + skip) "\n"
+        out = out "DATAFILE \"disc.bin\" " (offset ? "#" offset * block " " : "") msf(len)
+        out = out " // length in bytes: " len * block "\n"
+        if (k > 1 && tao) out = out "START " msf(150 + skip) "\n"
+        if (k > 1 && len > 200) useful = 1
+        offset += len
+      }
+      if (!useful) exit 1
+      printf "%s", out
+    }' "$1"
+}

@@ -39,7 +39,7 @@ stop_with() { # prints the lines given, then waits and quits
   exit 1
 }
 
-clear 2>/dev/null
+start_screen
 rule
 say "  Pull the video out of a disc copy"
 rule
@@ -54,66 +54,27 @@ fi
 # ---- Step 2: choose a disc copy -----------------------------------------
 say "Step 1 of 4: looking for disc copies in Movies > VCD Rips..."
 gap
-ready_list="$(mktemp "${TMPDIR:-/tmp}/vcdlist.XXXXXX")" ||
-  stop_with "Could not create a temporary file. Restart the Mac and try again."
-done_count=0
-if [ -d "$rips_dir" ]; then
-  for folder in "$rips_dir"/*/; do
-    [ -s "${folder}Disc image/disc.bin" ] || continue
-    [ -s "${folder}Disc image/disc.toc" ] || continue
-    name="$(basename "$folder")"
-    if [ -e "${folder}Original video" ]; then
-      done_count=$((done_count + 1))
-    else
-      printf '%s\n' "$name" >>"$ready_list"
-    fi
-  done
-fi
-ready_count="$(grep -c '' "$ready_list")"
-
-if [ "$ready_count" -eq 0 ]; then
-  rm -f "$ready_list"
-  if [ "$done_count" -gt 0 ]; then
-    stop_with "Every disc copy in Movies > VCD Rips already has its video" \
-              "pulled out ($done_count found). Nothing to do." \
-              "This tool never overwrites. To do one again, first rename or" \
-              "move its \"Original video\" folder yourself."
+if [ -n "${VCD_DISC_NAME:-}" ]; then
+  # "Rip VCD" is running this and has already chosen the disc.
+  disc_name="$VCD_DISC_NAME"
+  if [ ! -s "$rips_dir/$disc_name/Disc image/disc.toc" ] || [ -e "$rips_dir/$disc_name/Original video" ]; then
+    stop_with "The disc copy \"$disc_name\" is not ready for this step." \
+              "Nothing was done."
   fi
-  stop_with "No disc copies were found in Movies > VCD Rips." \
-            "What to do: run \"Copy Disc\" first, then try again."
-fi
-
-if [ "$ready_count" -eq 1 ]; then
-  disc_name="$(cat "$ready_list")"
-  say "  Found one disc copy: $disc_name"
+  say "  Using: $disc_name"
 else
-  say "  Found $ready_count disc copies without video yet:"
-  gap
-  awk '{ printf "    %d. %s\n", NR, $0 }' "$ready_list"
-  gap
-  disc_name=""
-  tries=0
-  while [ -z "$disc_name" ]; do
-    tries=$((tries + 1))
-    if [ "$tries" -gt 5 ]; then
-      rm -f "$ready_list"
-      stop_with "No usable number was given. Nothing was done."
-    fi
-    if ! read -r -p "  Type the number of the one to do and press Return: " answer; then
-      rm -f "$ready_list"
-      stop_with "No number was given. Nothing was done."
-    fi
-    case "$answer" in
-      ''|*[!0-9]*) say "  Please type just a number from the list."; continue ;;
-    esac
-    if [ "$answer" -lt 1 ] || [ "$answer" -gt "$ready_count" ]; then
-      say "  Please type a number between 1 and $ready_count."
-      continue
-    fi
-    disc_name="$(sed -n "${answer}p" "$ready_list")"
-  done
+  choose_disc_folder "$rips_dir" "Disc image/disc.toc" "Original video"
+  case $? in
+    1) stop_with "No disc copies were found in Movies > VCD Rips." \
+                 "What to do: run \"Copy Disc\" first, then try again." ;;
+    2) stop_with "Every disc copy in Movies > VCD Rips already has its video" \
+                 "pulled out ($DONE_COUNT found). Nothing to do." \
+                 "This tool never overwrites. To do one again, first rename or" \
+                 "move its \"Original video\" folder yourself." ;;
+    3) stop_with "No usable number was given. Nothing was done." ;;
+  esac
+  disc_name="$CHOSEN_DISC"
 fi
-rm -f "$ready_list"
 
 disc_dir="$rips_dir/$disc_name"
 image_dir="$disc_dir/Disc image"
@@ -246,7 +207,7 @@ if [ ! -s "$plan_file" ]; then
   say "Nothing was saved, and the disc copy is untouched."
   say "What to do: send Claude the file \"$(basename "$log_file")\". It is here:"
   say "  $log_file"
-  [ -z "${VCD_TEST_MODE:-}" ] && open -R "$log_file" 2>/dev/null
+  show_in_finder --reveal "$log_file"
   pause_before_close
   exit 1
 fi
@@ -334,7 +295,7 @@ if [ "$found" -eq 0 ]; then
   say "Nothing was saved, and the disc copy is untouched."
   say "What to do: send Claude the file \"$(basename "$log_file")\". It is here:"
   say "  $log_file"
-  [ -z "${VCD_TEST_MODE:-}" ] && open -R "$log_file" 2>/dev/null
+  show_in_finder --reveal "$log_file"
   pause_before_close
   exit 1
 fi
@@ -415,11 +376,18 @@ gap
 cat "$summary"
 gap
 say "Saved in: Movies > VCD Rips > $disc_name > Original video"
+if [ -e "$disc_dir/$PARTIAL_NOTE" ]; then
+  gap
+  say "Remember: this disc could only be partly copied, so the video"
+  say "ends early."
+fi
 gap
 say "These are the videos exactly as they were on the disc. To watch one,"
 say "hold Control and click it, then choose Open With > VLC."
-say "(The Mac's own player cannot open this old kind of file. Making a"
-say "version that plays everywhere is the next step of the project.)"
-[ -z "${VCD_TEST_MODE:-}" ] && open "$video_dir" 2>/dev/null
+if [ -z "${VCD_PIPELINE:-}" ]; then
+  say "(The Mac's own player cannot open this old kind of file. Run"
+  say "\"Convert to MP4\" next to make a version that plays everywhere.)"
+fi
+show_in_finder "$video_dir"
 pause_before_close
 exit "$final"

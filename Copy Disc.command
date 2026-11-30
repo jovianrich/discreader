@@ -10,6 +10,7 @@
 cd "$(dirname "$0")" || exit 1
 . "lib/common.sh"
 . "lib/disc-check.sh"
+. "lib/disc-image.sh"
 
 require_mac
 use_homebrew_tools
@@ -41,7 +42,7 @@ stop_with() { # prints the lines given, then waits and quits
   exit 1
 }
 
-clear 2>/dev/null
+start_screen
 rule
 say "  Copy a VCD to this Mac"
 rule
@@ -127,6 +128,8 @@ done
 
 disc_dir="$rips_dir/$disc_name"
 image_dir="$disc_dir/Disc image"
+# Tell "Rip VCD" (if it is running this) which name was chosen.
+[ -n "${VCD_NAME_FILE:-}" ] && printf '%s\n' "$disc_name" >"$VCD_NAME_FILE"
 
 # Is there room? A full CD copied raw is under 900 MB; ask for 1 GB.
 mkdir -p "$rips_dir" 2>/dev/null ||
@@ -221,6 +224,7 @@ attempt_copy() {
   # but note the last position reached.
   tr '\r' '\n' <"$work_dir/attempt-raw.txt" >"$work_dir/attempt-lines.txt"
   grep -v -E '^[0-9]+:[0-9][0-9]:00$' "$work_dir/attempt-lines.txt" >"$work_dir/attempt.txt"
+  cp "$work_dir/attempt.txt" "$work_dir/attempt-$ATTEMPT_NUMBER.txt"
   {
     cat "$work_dir/attempt.txt"
     say "Last progress counter shown: $(grep -E '^[0-9]+:[0-9][0-9]:00$' "$work_dir/attempt-lines.txt" | tail -1)"
@@ -264,19 +268,24 @@ case "$DISC_TYPE" in
   CD-R|CD-RW)
     first_label="for a home-burned disc"
     first_options="--read-raw --tao-source"
+    first_stepped=2
     second_label="for a home-burned disc, stepping over a wider gap"
     second_options="--read-raw --tao-source --tao-source-adjust 45"
+    second_stepped=45
     ;;
   *)
     first_label="for a factory-made disc"
     first_options="--read-raw"
+    first_stepped="none"
     second_label="for a home-burned disc"
     second_options="--read-raw --tao-source"
+    second_stepped=2
     ;;
 esac
 
 copy_ok="no"
 copy_attempt=""
+ATTEMPT_NUMBER=1
 # The options are deliberately split into separate words here.
 # shellcheck disable=SC2086
 if attempt_copy "$first_label" $first_options; then
@@ -287,6 +296,7 @@ else
   gap
   say "  The first way of copying did not work. Trying a second way..."
   gap
+  ATTEMPT_NUMBER=2
   # shellcheck disable=SC2086
   if release_disc && attempt_copy "$second_label" $second_options; then
     copy_ok="yes"
@@ -301,20 +311,82 @@ give_disc_back
 # ---- Step 6: check the copy and report ---------------------------------
 gap
 rule
+partial="no"
 if [ "$copy_ok" != "yes" ]; then
-  say "INCOMPLETE: both ways of copying this disc failed. See Copy report.txt." \
-    >"$disc_dir/COPY FAILED - read me.txt"
-  say "RESULT: The copy did NOT work."
+  # Both ways failed. See whether enough was read to be worth rescuing:
+  # take whichever attempt got further, and try to write a map for it.
+  best=""; best_blocks=0; best_stepped=""
+  for attempt in 1 2; do
+    f="$image_dir/INCOMPLETE attempt $attempt - disc.bin"
+    [ -s "$f" ] || continue
+    blocks=$(( $(file_bytes "$f") / BLOCK_BYTES ))
+    if [ "$blocks" -gt "$best_blocks" ]; then
+      best="$attempt"; best_blocks="$blocks"
+      if [ "$attempt" -eq 1 ]; then best_stepped="$first_stepped"; else best_stepped="$second_stepped"; fi
+    fi
+  done
+  rescue_possible="no"
+  if [ -n "$best" ] && [ -s "$work_dir/attempt-$best.txt" ] &&
+     rescue_map "$work_dir/attempt-$best.txt" "$best_stepped" "$best_blocks" >"$work_dir/rescue.toc"; then
+    rescue_possible="yes"
+  fi
+
+  say "RESULT: The copy did NOT finish."
   gap
-  say "Both ways of copying failed. Nothing was deleted: anything that was"
-  say "read is in the folder, labelled INCOMPLETE."
+  say "Both ways of copying stopped before the end of the disc."
+  if [ "$rescue_possible" = "yes" ]; then
+    read_toc_layout "$work_dir/rescue.toc" >"$work_dir/rescue-layout.txt"
+    rescued_seconds="$(awk 'NR > 1 { b += $4 } END { print int(b / 75) }' "$work_dir/rescue-layout.txt")"
+    gap
+    say "Some of the disc was read before it stopped: roughly the first"
+    say "$(seconds_to_words "$rescued_seconds") of video. That part can be rescued. It would be"
+    say "clearly labelled as a partial copy, and it would end early."
+    gap
+    answer=""
+    read -r -p "Rescue the part that was read? Type y or n and press Return: " answer
+    case "$answer" in
+      y|Y|yes|Yes|YES)
+        mv "$image_dir/INCOMPLETE attempt $best - disc.bin" "$image_dir/disc.bin" &&
+          cp "$work_dir/rescue.toc" "$image_dir/disc.toc" && partial="yes"
+        ;;
+    esac
+  fi
+
+  if [ "$partial" != "yes" ]; then
+    say "INCOMPLETE: both ways of copying this disc failed. See Copy report.txt." \
+      >"$disc_dir/COPY FAILED - read me.txt"
+    gap
+    say "Nothing was deleted: anything that was read is in the folder,"
+    say "labelled INCOMPLETE."
+    gap
+    say "What to try:"
+    say "  1. Wipe the shiny side of the disc gently with a soft cloth, from"
+    say "     the centre straight out to the edge, and run this again with"
+    say "     a different name."
+    say "  2. If it fails again, send Claude the file \"Copy report.txt\"."
+    say "     It is here:"
+    say "       $log_file"
+    show_in_finder --reveal "$log_file"
+    pause_before_close
+    exit 1
+  fi
+
+  {
+    say "This disc could only be partly copied on $(date)."
+    say "The copying stopped before the end of the disc, so the video"
+    say "made from this copy ends early. Roughly the first"
+    say "$(seconds_to_words "$rescued_seconds") of video was read."
+  } >"$disc_dir/$PARTIAL_NOTE"
+  {
+    gap
+    say "===== Partial copy rescued from attempt $best ($best_blocks blocks) ====="
+    say "Map written for it:"
+    cat "$image_dir/disc.toc"
+  } >>"$log_file"
+  if [ "$best" -eq 1 ]; then COPY_OPTIONS="$first_options"; else COPY_OPTIONS="$second_options"; fi
+  copy_attempt="rescued"
   gap
-  say "What to do: send Claude the file \"Copy report.txt\". It is here:"
-  say "  $log_file"
-  say "If you try again, use a different name for the disc."
-  [ -z "${VCD_TEST_MODE:-}" ] && open -R "$log_file" 2>/dev/null
-  pause_before_close
-  exit 1
+  rule
 fi
 
 bin_file="$image_dir/disc.bin"
@@ -323,8 +395,19 @@ bin_mb=$((bin_bytes / 1000000))
 copied_blocks=$((bin_bytes / 2352))
 # Count trouble only in the attempt that worked, not in an earlier
 # attempt that was abandoned.
+if [ "$partial" = "yes" ]; then
+  : >"$work_dir/attempt.txt"
+  USED_BLOCKS=""
+fi
 bad_spots="$(grep -c 'L-EC error' "$work_dir/attempt.txt")"
 read_errors="$(grep -ci 'read error' "$work_dir/attempt.txt")"
+
+# Work out where any damaged spots fall, in plain words.
+damage_file="$disc_dir/Damaged spots.txt"
+if [ "$bad_spots" -gt 0 ] && read_toc_layout "$image_dir/disc.toc" >"$work_dir/layout.txt" 2>/dev/null; then
+  sed -n 's/.*L-EC error at sector \([0-9][0-9]*\).*/\1/p' "$work_dir/attempt.txt" |
+    describe_damage "$work_dir/layout.txt" >"$work_dir/damage.txt"
+fi
 
 # Record how the image was made. Later steps need to know this.
 {
@@ -333,6 +416,7 @@ read_errors="$(grep -ci 'read error' "$work_dir/attempt.txt")"
   say "cdrdao_options=$COPY_OPTIONS"
   say "blocks_copied=$copied_blocks"
   say "blocks_expected=${USED_BLOCKS:-unknown}"
+  say "partial=$partial"
 } >"$image_dir/image-info.txt"
 
 # Compare with what the drive said was on the disc. A small shortfall is
@@ -361,15 +445,41 @@ fi
   say "Read errors reported: $read_errors"
 } >>"$log_file"
 
-if [ "$size_ok" = "yes" ] && [ "$bad_spots" -eq 0 ] && [ "$read_errors" -eq 0 ]; then
+if [ "$partial" = "yes" ]; then
+  size_note="not compared (this is a partial copy)"
+  say "RESULT: Only PART of the disc was copied. That part was rescued."
+  gap
+  say "  The video made from this copy will end early."
+  say "  A note saying so has been left in the folder."
+  final=0
+elif [ "$size_ok" = "yes" ] && [ "$bad_spots" -eq 0 ] && [ "$read_errors" -eq 0 ]; then
   say "RESULT: Copy finished without errors."
   final=0
 elif [ "$size_ok" = "yes" ]; then
   say "RESULT: Copy finished, but the drive struggled with parts of the disc."
   gap
-  say "  Damaged spots reported: $((bad_spots + read_errors))"
-  say "  The video may still be fine, or may have glitches at those spots."
-  say "  Please send Claude the file \"Copy report.txt\"."
+  say "  Damaged blocks reported: $((bad_spots + read_errors))"
+  if [ -s "$work_dir/damage.txt" ]; then
+    {
+      say "Where the drive could not read this disc properly ($(date)):"
+      cat "$work_dir/damage.txt"
+      gap
+      say "Expect a brief glitch in picture or sound at those points."
+    } >"$damage_file"
+    {
+      gap
+      say "===== Damaged spots ====="
+      cat "$work_dir/damage.txt"
+    } >>"$log_file"
+    say "  Where they are:"
+    head -12 "$work_dir/damage.txt" | sed 's/^/  /'
+    if [ "$(grep -c '' "$work_dir/damage.txt")" -gt 12 ]; then
+      say "    ...and more. The full list is in \"Damaged spots.txt\"."
+    fi
+    say "  Expect a brief glitch in picture or sound at those points."
+  else
+    say "  The video may still be fine, or may have glitches at those spots."
+  fi
   final=0
 else
   say "RESULT: A copy was made, but it is smaller than it should be."
@@ -389,11 +499,13 @@ say "Saved in: Movies > VCD Rips > $disc_name"
 say "  Disc image > disc.bin   the copy of the disc"
 say "  Disc image > disc.toc   a small map of what is on the disc"
 say "  Copy report.txt         the technical details"
-gap
-say "You cannot play the disc image yet. Turning it into video is the"
-say "next step of the project."
-gap
-say "The disc icon is back in Finder. You can eject the disc now."
-[ -z "${VCD_TEST_MODE:-}" ] && open "$disc_dir" 2>/dev/null
+if [ -z "${VCD_PIPELINE:-}" ]; then
+  gap
+  say "You cannot play the disc image yet. Next, run \"Extract Video\" to"
+  say "pull the video out of it."
+  gap
+  say "The disc icon is back in Finder. You can eject the disc now."
+fi
+show_in_finder "$disc_dir"
 pause_before_close
 exit "$final"
