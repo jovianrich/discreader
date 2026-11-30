@@ -252,3 +252,24 @@ The owner reported "RESULT: Video pulled out without errors" and
 Not yet known: whether the owner has watched it in VLC, and what the odd
 blocks at the start of the track are (the owner was asked for the newest
 Extract report). Phase 4 is not started.
+
+The owner then sent the Extract report from the successful run. It corrects
+an earlier guess:
+
+- Track 2 has NO blocks that lack the Form 2 mark. It is 30 empty blocks,
+  then one unbroken run of 69769 video blocks, then 345 empty blocks. That
+  is a completely standard VCD video track. 69769 x 2324 bytes is exactly
+  the size of `Video 1.mpg` (162143156 bytes), so the video is complete.
+- So `vcdxrip` did not trip over the first block of the track. It must
+  have started reading somewhere else, most likely inside the 152 blocks
+  of blank filler just before the track. Its starting place comes from
+  the disc's own index data, not from the map. Unproven guess: the disc's
+  index points a couple of blocks early because the burner added link
+  blocks the authoring software did not allow for. That would also explain
+  Finder's error -36 on AVSEQ01.DAT.
+- This does not affect the result: the direct route finds video by
+  content and ignores the disc's index.
+- The direct route used perl, so perl is present on macOS 27.2.
+
+Still waiting for the owner to say how the video looks and sounds in VLC,
+and to approve the Phase 4 plan.
