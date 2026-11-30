@@ -6,7 +6,7 @@ Last updated: 2026-11-29
 |-------|------------|--------|
 | 1 | Set up and check the disc | Passed (owner confirmed 2026-11-29) |
 | 2 | Copy the disc to the Mac | Passed (owner confirmed 2026-11-30) |
-| 3 | Pull the video out of the copy | First test failed, fixed, waiting for the owner's second test |
+| 3 | Pull the video out of the copy | Second test worked. Waiting for the owner to watch the video and confirm |
 | 4 | Convert to MP4 | Not started |
 | 5 | One step, many discs, damaged discs | Not started |
 
@@ -241,3 +241,14 @@ file as on the owner's Mac.
 
 Still unknown until the owner's test: what the real disc's blocks look
 like, so whether "Form 2 block starting 00 00 01 ba" finds its video.
+
+## Phase 3, second test on the owner's Mac: worked
+
+The owner reported "RESULT: Video pulled out without errors" and
+"Video 1.mpg: 15 min 30 s, picture 352x240, 162 MB", saved in
+`Movies/VCD Rips/peppermintcreek/Original video`. The length fits the
+15 min 35 s track with its blank margins removed.
+
+Not yet known: whether the owner has watched it in VLC, and what the odd
+blocks at the start of the track are (the owner was asked for the newest
+Extract report). Phase 4 is not started.
