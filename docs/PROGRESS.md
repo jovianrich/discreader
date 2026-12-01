@@ -384,3 +384,11 @@ Still to hear from the owner before Phase 5 can be called passed:
 Side question, not part of this project: the owner asked about home video
 DVDs. The tool stays VCD-only. They chose to use the free HandBrake app
 for DVDs, with step-by-step guidance given in chat.
+
+Owner's answers for the "miscvids" disc: the MP4 plays properly; the disc
+was ejected after stage 1; nothing in the instructions was unclear.
+Double-clicking Rip VCD did NOT work, so they ran it with `bash` in
+Terminal. Not yet known: what the Mac says on double-click, and whether the
+`xattr` step was run on the new folder. This is the one open problem with
+decision 6 (start by double-clicking). Asked the owner for the exact
+message.
