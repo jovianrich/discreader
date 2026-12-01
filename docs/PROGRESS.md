@@ -365,3 +365,22 @@ Not tested, only possible on the owner's Mac:
   this drive (at the track join) was a hard one.
 
 Next: the owner runs the Phase 5 checkpoint. This is the last phase.
+
+## Phase 5, first disc on the owner's Mac (2026-12-01): worked
+
+The owner ran `Rip VCD` on a second, different disc and reported
+`DISC 1, "miscvids": finished without errors.` So the whole chain works on
+a real disc in one go, on a disc other than the one it was developed
+against.
+
+Still to hear from the owner before Phase 5 can be called passed:
+
+- whether the tools now open with a double-click after the `xattr` step;
+- whether the MP4 plays properly;
+- the remaining one or two discs, including whether "Do another disc?"
+  and the eject worked between discs;
+- anything unclear in `README.md`.
+
+Side question, not part of this project: the owner asked about home video
+DVDs. The tool stays VCD-only. They chose to use the free HandBrake app
+for DVDs, with step-by-step guidance given in chat.
